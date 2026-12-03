@@ -137,10 +137,9 @@ class App {
     const S = LS.get('amatucad-session', null);
     const raw = await idb.all(), all = raw.filter(x => !String(x.key).startsWith('img|')).sort((a, b) => b.ts - a.ts);
     this.recent = all;
-    // pangkas riwayat lama + gambar raster yang tak lagi dipakai dokumen mana pun
-    all.slice(30).forEach(x => idb.del(x.key));
-    const used = new Set(all.slice(0, 30).flatMap(x => x.imgKeys || []));
-    raw.filter(x => String(x.key).startsWith('img|') && !used.has(String(x.key).slice(4))).forEach(x => idb.del(x.key));
+    // Tidak ada pemangkasan otomatis: data IndexedDB ini tersinkron ke akun, jadi
+    // menghapus gambar "lama" di satu perangkat menghapusnya di semua perangkat.
+    // (Gambar raster juga bisa tiba lebih dulu dari dokumen pemakainya.)
     if (S && S.keys?.length) {
       const docs = [];
       for (const k of S.keys) { const r = all.find(x => x.key === k); if (!r) continue; try { const d = this.makeDoc(r.name); d.key = k; d.load(JSON.parse(r.data)); d._stored = true; docs.push(d); this.loadImgs(d, r.imgKeys); } catch (e) { console.warn(e); } }
