@@ -324,6 +324,32 @@ export function help(ui, q = '') {
   };
   body.append(search, list);
   draw();
-  const w = win({ title: 'Amatu CAD — Help', body, width: Math.min(760, innerWidth - 20), buttons: [{ label: 'Close', pri: true, fn: x => x.close() }] });
+  const w = win({ title: 'Amatu CAD — Help', body, width: Math.min(760, innerWidth - 20), buttons: [{ label: 'Buku Panduan (PDF)', fn: x => { x.close(); guide(ui); } }, { label: 'Close', pri: true, fn: x => x.close() }] });
+}
+// ---------- Buku Panduan (PDF) ----------
+const GUIDE_V = '20261203';
+export const GUIDE_PDF = 'guide/Panduan-Amatu-CAD.pdf', GUIDE_HTML = 'guide/panduan.html';
+export function guide(ui) {
+  if (isOpen('guide')) return;
+  const pdf = new URL(GUIDE_PDF + '?v=' + GUIDE_V, location.href).href, page = new URL(GUIDE_HTML + '?v=' + GUIDE_V, location.href).href;
+  const inline = navigator.pdfViewerEnabled !== false && !/Android|iPhone|iPad|iPod/i.test(navigator.userAgent) && !(navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent));
+  let mode = inline ? 'pdf' : 'html';
+  const frame = h('iframe', { class: 'guide-frame', title: 'Buku Panduan Amatu CAD' });
+  const tabs = h('div', { class: 'guide-tabs' });
+  const show = () => {
+    frame.src = mode === 'pdf' ? pdf + '#view=FitH' : page;
+    tabs.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.m === mode));
+  };
+  tabs.append(h('button', { 'data-m': 'pdf', onclick: () => { mode = 'pdf'; show(); } }, 'Pratinjau PDF'), h('button', { 'data-m': 'html', onclick: () => { mode = 'html'; show(); } }, 'Versi baca'));
+  const dl = () => { const a = h('a', { href: pdf, download: 'Panduan-Amatu-CAD.pdf' }); document.body.append(a); a.click(); a.remove(); toast('Mengunduh Panduan-Amatu-CAD.pdf'); };
+  const bar = h('div', { class: 'guide-bar' }, tabs, h('span', { class: 'hint guide-info' }, 'PDF A4, 63 halaman: semua kode perintah, langkah kerja, dan setelan'), h('span', { style: { flex: 1 } }),
+    h('button', { class: 'btn sm', onclick: () => window.open(mode === 'pdf' ? pdf : page, '_blank', 'noopener') }, 'Buka di tab baru'),
+    h('button', { class: 'btn sm pri', onclick: dl }, h('span', { html: icon('pdf'), style: { display: 'inline-block', width: '15px', verticalAlign: '-3px', marginRight: '4px' } }), 'Unduh PDF'));
+  const body = h('div', { class: 'guide-body' }, bar, frame);
+  const W = Math.min(1100, innerWidth - 16), H = Math.max(360, innerHeight - 40);
+  const w = win({ id: 'guide', title: 'Buku Panduan Amatu CAD', body, width: W, height: H, top: 20 });
+  w.el.classList.add('guide-win');
+  show();
+  return w;
 }
 void esc; void prims; void LTYPES;

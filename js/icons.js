@@ -91,6 +91,7 @@ const P = {
   orbit: s('M16 4a12 12 0 1 0 .01 0', 'currentColor', 1.4) + s('M4 16a12 5 0 1 0 24 0', B),
   plot: s('M8 12V4h16v8M8 22H5V12h22v10h-3') + s('M9 18h14v10H9z', B),
   export: s('M6 4h13l7 7v17H6z') + s('M16 14v10M12 20l4 4 4-4', B),
+  book: s('M16 8C13 6 9 5.5 4 6v19c5-.5 9 0 12 2 3-2 7-2.5 12-2V6c-5-.5-9 0-12 2z') + s('M16 8v19', B) + s('M8 11h4M8 15h4M20 11h4M20 15h4', 'currentColor', 1.5),
   pdf: s('M6 4h13l7 7v17H6z') + t(16, 24, 'PDF', R, 8),
   dxf: s('M6 4h13l7 7v17H6z') + t(16, 24, 'DXF', B, 8),
   skp: s('M6 4h13l7 7v17H6z') + t(16, 24, 'SKP', '#E5523A', 8),

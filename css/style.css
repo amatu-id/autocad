@@ -388,3 +388,13 @@ table.lt td.c .off { opacity: .35; }
 .at-choice span:last-child { display: flex; flex-direction: column; gap: 2px; }
 .at-choice small { font-size: 11px; opacity: .8; font-weight: 400; }
 @media (max-width: 640px) { .at-win { left: 8px !important; right: 8px; width: auto !important; top: auto !important; bottom: 36px; max-height: 48vh; } .at-top { min-height: 0; padding: 4px; } .at-tip { display: none; } .at { gap: 6px; } }
+
+/* Buku Panduan (PDF) */
+.guide-win > .wb { padding: 0; display: flex; flex-direction: column; overflow: hidden; }
+.guide-body { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.guide-bar { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.guide-tabs { display: inline-flex; border: 1px solid var(--line2); border-radius: 5px; overflow: hidden; }
+.guide-tabs button { padding: 4px 12px; color: var(--tx2); }
+.guide-tabs button.on { background: var(--acc, #2f7de1); color: #fff; }
+.guide-frame { flex: 1; min-height: 0; width: 100%; border: 0; background: #e9e9e6; }
+@media (max-width: 640px) { .guide-info { display: none; } }

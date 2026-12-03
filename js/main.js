@@ -405,6 +405,7 @@ class App {
           act('map', 'Site Plan dari Google Maps', 'Cari lokasi → capture → skala riil + tracing otomatis', () => { const blank = !this.doc.model.length; if (!blank) this.newDoc({ name: 'Site-Plan' }); else this.showStartPage(false); openGeoMap(this, { mode: 'poly' }); }),
           act('autotrace', 'Gambar dari Foto / Sketsa', 'Auto Trace: unggah gambar → garis CAD otomatis', () => { const blank = !this.doc.model.length; if (!blank) this.newDoc({ name: 'Auto-Trace' }); else this.showStartPage(false); autoTrace(this); }),
           this.docs.some(d => d.model.length) ? act('start', 'Kembali ke gambar', this.doc.name, () => this.showStartPage(false)) : null,
+          act('book', 'Buku Panduan (PDF)', 'Kode perintah, langkah kerja & setelan', () => D.guide(this.ui)),
           act('help', 'Perintah & Shortcut', 'F1', () => D.help(this.ui)))),
       h('div', {}, h('h3', { class: 'sp-h' }, recent.length ? 'Recent Documents & Contoh' : 'Contoh'), cards,
         h('h3', { class: 'sp-h' }, 'Shortcut favorit (sama seperti AutoCAD)'), h('div', { class: 'sp-keys' }, ...keys.map(([k, l]) => h('div', {}, h('kbd', {}, k), ' ', l))),
@@ -417,6 +418,7 @@ class App {
     delete ALIAS.EXPORTPDF; delete ALIAS.EXPORTSKP; delete ALIAS.EXPORTDWG;
     C('EXPORTPDF', async () => download(await exportPDF([this.curLayoutOrAuto()], this.doc, { mono: true }), `${this.doc.name}.pdf`));
     C('AUTOSHEET', () => this.autoSheet(), { alias: ['GAMBARKERJA', 'GK'] });
+    C('PANDUAN', () => { D.guide(this.ui); }, { alias: ['GUIDE', 'MANUAL', 'BUKUPANDUAN', 'PANDUANPDF', 'BUKU', 'TUTORIAL'] });
     C('EXPORT_DXF', () => this.exportDialog('dxf'), { alias: ['EXPORTDWG'] });
     C('EXPORT_SKP', () => this.exportDialog('dae'), { alias: ['EXPORTSKP', 'SKP', 'DAE'] });
     C('EXPORT_SVG', () => download(exportSVG(this.curLayoutOrAuto(), this.doc, { mono: true }), `${this.doc.name}.svg`));
