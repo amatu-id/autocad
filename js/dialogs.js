@@ -6,6 +6,7 @@ import { evalNum, bbEmpty, bbUnion, bbOk, D2R } from './geom.js';
 import { drawEntities } from './render.js';
 import { LIBRARY } from './library.js';
 import { patternSwatch } from './ui.js';
+import { applyAutoStyle } from './autodim.js';
 
 // ---------- Layer Properties Manager ----------
 export function layerManager(ui) {
@@ -179,7 +180,8 @@ export function dimStyle(ui) {
   const d = ui.doc.dim, ed = ui.ed;
   const set = (k, v) => { ui.app.mutate(() => { d[k] = v; ui.doc.dimRev++; }); ed.invalidate(); };
   const body = h('div', { class: 'col' },
-    h('div', { class: 'row' }, 'Current dimstyle:', h('b', {}, 'ISO-25 (Standard)'), h('button', { class: 'btn sm', onclick: () => { ui.app.mutate(() => { Object.assign(d, DIMDEF); ui.doc.dimRev++; }); ed.invalidate(); w.close(); dimStyle(ui); } }, 'Reset')),
+    h('div', { class: 'row' }, 'Current dimstyle:', h('b', {}, d.arrow === 'tick' ? 'Arsitektur' : 'ISO-25 (Standard)'), h('button', { class: 'btn sm', onclick: () => { ui.app.mutate(() => { Object.assign(ui.doc.dim, DIMDEF, { tfit: 0 }); ui.doc.dimRev++; }); ed.invalidate(); w.close(); dimStyle(ui); } }, 'Reset'),
+      h('button', { class: 'btn sm pri', onclick: () => { let r; ui.app.mutate(() => { r = applyAutoStyle(ui.doc, ed.opt.dimDec); }); if (!r) { toast('Gambar masih kosong.'); return; } ed.invalidate(); w.close(); dimStyle(ui); } }, 'Sesuaikan otomatis dengan gambar')),
     h('div', { class: 'row', style: { alignItems: 'flex-start', gap: '12px' } },
       h('fieldset', {}, h('legend', {}, 'Lines & Arrows'), h('div', { class: 'grid2' }, 'Extend beyond dim lines:', num(d.exe, x => set('exe', x)), 'Offset from origin:', num(d.exo, x => set('exo', x)), 'Arrowheads:', sel([['closed', 'Closed filled'], ['tick', 'Architectural tick'], ['dot', 'Dot'], ['open', 'Open']], d.arrow, x => set('arrow', x)), 'Arrow size:', num(d.asz, x => set('asz', x)))),
       h('fieldset', {}, h('legend', {}, 'Text'), h('div', { class: 'grid2' }, 'Text height:', num(d.txt, x => set('txt', x)), 'Offset from dim line:', num(d.gap, x => set('gap', x))))),

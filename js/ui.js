@@ -14,6 +14,7 @@ const W = w => ({ t: 'w', w });
 const v = (c, l, i) => ({ c, l, i });
 const CIRCLE_DD = [v('CIRCLE', 'Center, Radius', 'circle'), v('CIRCLE \\ D', 'Center, Diameter', 'circle'), v('CIRCLE 2P', '2-Point', 'circle'), v('CIRCLE 3P', '3-Point', 'circle'), v('CIRCLE T', 'Tan, Tan, Radius', 'circle')];
 const ARC_DD = [v('ARC', '3-Point', 'arc'), v('ARC \\ C', 'Start, Center, End', 'arc'), v('ARC \\ E', 'Start, End, Center', 'arc'), v('ARC \\ E \\ R', 'Start, End, Radius', 'arc'), v('ARC \\ E \\ A', 'Start, End, Angle', 'arc'), v('ARC C', 'Center, Start, End', 'arc'), v('ARC C \\ \\ A', 'Center, Start, Angle', 'arc')];
+const DST_DD = [v('DIMSTYLE', 'Dimstyle otomatis + ukur', 'dimstyle'), v('DIMSTYLESET', 'Pengaturan Dimstyle…', 'options')];
 const DIM_DD = [v('DIMLINEAR', 'Linear', 'dimlin'), v('DIMALIGNED', 'Aligned', 'dimali'), v('DIMANGULAR', 'Angular', 'dimang'), v('DIMARC', 'Arc Length', 'dimarc'), v('DIMRADIUS', 'Radius', 'dimrad'), v('DIMDIAMETER', 'Diameter', 'dimdia'), v('DIMORDINATE', 'Ordinate', 'dimord')];
 export const RIBBON = {
   Home: [
@@ -27,7 +28,8 @@ export const RIBBON = {
       col(sm('BREAK', '', 'break'), sm('JOIN', '', 'join'), sm('BREAKATPOINT', '', 'breakpt')),
       col(sm('LENGTHEN', '', 'lengthen'), sm('ALIGN', '', 'align'), sm('DRAWORDER', '', 'draworder'))] },
     { n: 'Annotation', items: [big('MTEXT', 'Text', 'mtext', [v('MTEXT', 'Multiline Text', 'mtext'), v('TEXT', 'Single Line', 'text')]), big('DIM', 'Dimension', 'dim', [v('DIM', 'Dimension (smart)', 'dim'), ...DIM_DD]),
-      col(sm('MLEADER', 'Leader', 'leader'), sm('CENTERMARK', 'Center Mark', 'centermark'), sm('DIMSTYLE', 'Dim Style', 'dimstyle'))] },
+      col(sm('MLEADER', 'Leader', 'leader'), sm('CENTERMARK', 'Center Mark', 'centermark'))] },
+    { n: 'Dimstyle', keep: true, items: [big('DIMSTYLE', 'Dimstyle', 'dimstyle', DST_DD), big('OTODIM', 'Otomatis Dimstyle', 'otodim')] },
     { n: 'Layers', items: [big('LAYER', 'Layer Properties', 'layer'), col(W('layerdd'), W('layerbtns1'), W('layerbtns2'))] },
     { n: 'Block', items: [big('INSERTPALETTE', 'Insert', 'insert'), col(sm('BLOCK', 'Create', 'block'), sm('PURGE', 'Purge', 'purge'), sm('WBLOCK', 'Write Block', 'export'))] },
     { n: 'Properties', items: [big('MATCHPROP', 'Match Properties', 'matchprop'), col(W('colordd'), W('lwdd'), W('ltdd'))] },
@@ -43,7 +45,7 @@ export const RIBBON = {
   ],
   Annotate: [
     { n: 'Text', items: [big('MTEXT', 'Multiline Text', 'mtext'), col(sm('TEXT', 'Single Line', 'text'), sm('STYLE', 'Text Style', 'textstyle'), sm('FIND', 'Find Text', 'find')), col(sm('TEXTEDIT', 'Edit Text', 'text'), sm('TEXTTOFRONT', 'Text to Front', 'draworder'))] },
-    { n: 'Dimensions', items: [big('DIM', 'Dimension', 'dim'), col(sm('DIMLINEAR', 'Linear', 'dimlin', DIM_DD), sm('DIMALIGNED', 'Aligned', 'dimali'), sm('DIMANGULAR', 'Angular', 'dimang')), col(sm('DIMRADIUS', 'Radius', 'dimrad'), sm('DIMDIAMETER', 'Diameter', 'dimdia'), sm('DIMARC', 'Arc Length', 'dimarc')), col(sm('DIMCONTINUE', 'Continue', 'dimcont'), sm('DIMBASELINE', 'Baseline', 'dimbase'), sm('DIMORDINATE', 'Ordinate', 'dimord')), col(sm('DIMSTYLE', 'Dimension Style', 'dimstyle'), sm('DIMSCALE', 'DIMSCALE', 'scale'))] },
+    { n: 'Dimensions', items: [big('DIMSTYLE', 'Dimstyle', 'dimstyle', DST_DD), big('OTODIM', 'Otomatis Dimstyle', 'otodim'), big('DIM', 'Dimension', 'dim'), col(sm('DIMLINEAR', 'Linear', 'dimlin', DIM_DD), sm('DIMALIGNED', 'Aligned', 'dimali'), sm('DIMANGULAR', 'Angular', 'dimang')), col(sm('DIMRADIUS', 'Radius', 'dimrad'), sm('DIMDIAMETER', 'Diameter', 'dimdia'), sm('DIMARC', 'Arc Length', 'dimarc')), col(sm('DIMCONTINUE', 'Continue', 'dimcont'), sm('DIMBASELINE', 'Baseline', 'dimbase'), sm('DIMORDINATE', 'Ordinate', 'dimord')), col(sm('DIMSTYLESET', 'Pengaturan Dimstyle', 'options'), sm('DIMSCALE', 'DIMSCALE', 'scale'))] },
     { n: 'Centerlines', items: [big('CENTERMARK', 'Center Mark', 'centermark')] },
     { n: 'Leaders', items: [big('MLEADER', 'Multileader', 'leader')] },
     { n: 'Markup', items: [col(sm('REVCLOUD', 'Revision Cloud', 'revcloud'), sm('WIPEOUT', 'Wipeout', 'wipeout'))] },
@@ -57,7 +59,7 @@ export const RIBBON = {
   ],
   Manage: [
     { n: 'Cleanup', items: [big('PURGE', 'Purge', 'purge'), big('OVERKILL', 'Delete Duplicates', 'overkill')] },
-    { n: 'Settings', items: [col(sm('UNITS', 'Units', 'units'), sm('DSETTINGS', 'Drafting Settings', 'dsettings'), sm('OPTIONS', 'Options', 'options')), col(sm('DIMSTYLE', 'Dimension Style', 'dimstyle'), sm('STYLE', 'Text Style', 'textstyle'), sm('LINETYPE', 'Linetype', 'ltype')), col(sm('LWEIGHT', 'Lineweight', 'lweight'), sm('LTSCALE', 'LTSCALE', 'ltype'), sm('PDMODE', 'Point Style', 'point'))] },
+    { n: 'Settings', items: [col(sm('UNITS', 'Units', 'units'), sm('DSETTINGS', 'Drafting Settings', 'dsettings'), sm('OPTIONS', 'Options', 'options')), col(sm('DIMSTYLESET', 'Dimension Style', 'dimstyle'), sm('STYLE', 'Text Style', 'textstyle'), sm('LINETYPE', 'Linetype', 'ltype')), col(sm('LWEIGHT', 'Lineweight', 'lweight'), sm('LTSCALE', 'LTSCALE', 'ltype'), sm('PDMODE', 'Point Style', 'point'))] },
     { n: 'Draw Order', items: [col(sm('TEXTTOFRONT', 'Text to Front', 'draworder'), sm('HATCHTOBACK', 'Hatch to Back', 'hatch'), sm('DRAWORDER', 'Draw Order', 'draworder'))] },
   ],
   Output: [
@@ -71,7 +73,7 @@ export const DESC = {
   MOVE: 'Moves objects a specified distance', COPY: 'Copies objects a specified distance', ROTATE: 'Rotates objects around a base point', SCALE: 'Enlarges or reduces selected objects', MIRROR: 'Creates a mirrored copy of objects', OFFSET: 'Creates concentric circles, parallel lines', TRIM: 'Trims objects to meet the edges of other objects', EXTEND: 'Extends objects to meet the edges of other objects', FILLET: 'Rounds and fillets the edges of objects', CHAMFER: 'Bevels the edges of objects', ARRAYRECT: 'Distributes copies in rows and columns', ARRAYPOLAR: 'Distributes copies around a center point', ARRAYPATH: 'Distributes copies along a path', STRETCH: 'Stretches objects crossed by a window', EXPLODE: 'Breaks a compound object into components', JOIN: 'Joins similar objects to form a single object', BREAK: 'Breaks the selected object between two points', ERASE: 'Removes objects from a drawing', LENGTHEN: 'Changes the length of objects', MATCHPROP: 'Applies the properties of a selected object to other objects', PEDIT: 'Edits polylines', ALIGN: 'Aligns objects with other objects',
   DIMLINEAR: 'Creates a linear dimension', DIMALIGNED: 'Creates an aligned linear dimension', DIMANGULAR: 'Creates an angular dimension', DIMRADIUS: 'Creates a radius dimension', DIMDIAMETER: 'Creates a diameter dimension', DIMCONTINUE: 'Creates a dimension that starts from an extension line', DIMBASELINE: 'Creates a dimension from the baseline', DIM: 'Creates multiple dimensions in a single command', MLEADER: 'Creates a multileader object', DIST: 'Measures the distance and angle between two points', AREA: 'Calculates the area and perimeter', LIST: 'Displays property data for selected objects', ID: 'Displays the coordinates of a location',
   AUTOTRACE: 'Auto Trace: unggah gambar (foto / sketsa / siluet) → garis CAD otomatis yang halus & detail, dengan animasi menggambar', GEOMAP: 'Membuka Google Maps: cari lokasi, capture foto berskala riil + tracing site plan otomatis', GEOMAPIMAGE: 'Capture area peta Google ke gambar (skala riil)', SITEPLAN: 'Gambar batas lahan di Google Maps → site plan dengan ukuran riil, luas & tabel koordinat', GEOREMOVE: 'Menghapus lokasi geografis gambar', ATAP: 'Klik atap bangunan pada foto peta → garis bangunan dideteksi otomatis (untuk bangunan yang belum ter-trace)',
-  PANDUAN: 'Buku panduan PDF: semua kode perintah, langkah kerja, dan setelan (pratinjau atau unduh)', BLOCK: 'Creates a block definition', INSERT: 'Inserts a block', LAYER: 'Manages layers and layer properties', ZOOM: 'Increases or decreases the magnification of the view', PAN: 'Adds a pan to the current view', PLOT: 'Plots a drawing to a plotter, printer, or file', EXPORT: 'Saves objects to other file formats', SAVE: 'Saves the drawing', OPEN: 'Opens an existing drawing file', NEW: 'Creates a new drawing', UNDO: 'Reverses the effect of commands', OPTIONS: 'Customizes the program settings', DSETTINGS: 'Sets grid and snap, polar and object snap tracking', UNITS: 'Controls coordinate and angle display formats', PROPERTIES: 'Controls properties of existing objects', QSELECT: 'Creates a selection set based on filtering criteria', PURGE: 'Removes unused items', OVERKILL: 'Removes duplicate or overlapping objects', DIMSTYLE: 'Creates and modifies dimension styles',
+  PANDUAN: 'Buku panduan PDF: semua kode perintah, langkah kerja, dan setelan (pratinjau atau unduh)', BLOCK: 'Creates a block definition', INSERT: 'Inserts a block', LAYER: 'Manages layers and layer properties', ZOOM: 'Increases or decreases the magnification of the view', PAN: 'Adds a pan to the current view', PLOT: 'Plots a drawing to a plotter, printer, or file', EXPORT: 'Saves objects to other file formats', SAVE: 'Saves the drawing', OPEN: 'Opens an existing drawing file', NEW: 'Creates a new drawing', UNDO: 'Reverses the effect of commands', OPTIONS: 'Customizes the program settings', DSETTINGS: 'Sets grid and snap, polar and object snap tracking', UNITS: 'Controls coordinate and angle display formats', PROPERTIES: 'Controls properties of existing objects', QSELECT: 'Creates a selection set based on filtering criteria', PURGE: 'Removes unused items', OVERKILL: 'Removes duplicate or overlapping objects', DIMSTYLE: 'Menyesuaikan format dimensi (tinggi teks, garis, desimal) dengan ukuran gambar & skala cetak, lalu langsung mengukur', OTODIM: 'Membuat semua tarikan ukuran otomatis seperti gambar kerja arsitektur: bukaan, as ke as, dan total. Pilih objek dulu untuk mengukur sebagian saja', DIMSTYLESET: 'Mengatur gaya dimensi secara manual', DASHBOARD: 'Kembali ke daftar file pekerjaan',
 };
 
 export class UI {
@@ -88,7 +90,7 @@ export class UI {
   buildQAT() {
     const q = $('#qat');
     const b = (c, i, t) => h('button', { title: t, html: icon(i), onclick: () => this.app.exec(c) });
-    q.append(b('NEW', 'new', 'New (Ctrl+N)'), b('OPEN', 'open', 'Open (Ctrl+O)'), b('QSAVE', 'save', 'Save (Ctrl+S)'), b('SAVEAS', 'saveas', 'Save As (Ctrl+Shift+S)'), b('PLOT', 'plot', 'Plot (Ctrl+P)'), b('U', 'undo', 'Undo (Ctrl+Z)'), b('MREDO', 'redo', 'Redo (Ctrl+Y)'),
+    q.append(b('DASHBOARD', 'start', 'Dashboard: daftar file pekerjaan'), b('NEW', 'new', 'New (Ctrl+N)'), b('OPEN', 'open', 'Open (Ctrl+O)'), b('QSAVE', 'save', 'Save (Ctrl+S)'), b('SAVEAS', 'saveas', 'Save As (Ctrl+Shift+S)'), b('PLOT', 'plot', 'Plot (Ctrl+P)'), b('U', 'undo', 'Undo (Ctrl+Z)'), b('MREDO', 'redo', 'Redo (Ctrl+Y)'),
       sel([['dr', 'Drafting & Annotation'], ['basic', '2D Basics']], 'dr', () => toast('Workspace: Drafting & Annotation')));
     $('#appbtn').onclick = e => this.appMenu(e);
     const tr = $('#tright');
@@ -104,7 +106,7 @@ export class UI {
     const m = h('div', { class: 'menu appmenu' });
     const L = h('div', { class: 'am-l' }), R = h('div', { class: 'am-r' }, h('h5', {}, 'Recent Documents'));
     const it = (i, l, c) => L.append(h('div', { onclick: () => { closeMenu(); this.app.exec(c); } }, h('span', { html: icon(i) }), l));
-    it('new', 'New', 'NEW'); it('open', 'Open', 'OPEN'); it('save', 'Save', 'QSAVE'); it('saveas', 'Save As', 'SAVEAS'); it('export', 'Export', 'EXPORT'); it('gambar', 'Gambar Kerja PDF', 'AUTOSHEET'); it('map', 'Google Maps / Site Plan', 'GEOMAP'); it('autotrace', 'Auto Trace: Gambar → Garis', 'AUTOTRACE'); it('plot', 'Print', 'PLOT'); it('book', 'Buku Panduan (PDF)', 'PANDUAN'); it('units', 'Units (Satuan & Desimal)', 'UNITS'); it('purge', 'Drawing Utilities (Purge)', 'PURGE'); it('close', 'Close', 'CLOSE');
+    it('start', 'Dashboard', 'DASHBOARD'); it('new', 'New', 'NEW'); it('open', 'Open', 'OPEN'); it('save', 'Save', 'QSAVE'); it('saveas', 'Save As', 'SAVEAS'); it('export', 'Export', 'EXPORT'); it('gambar', 'Gambar Kerja PDF', 'AUTOSHEET'); it('map', 'Google Maps / Site Plan', 'GEOMAP'); it('autotrace', 'Auto Trace: Gambar → Garis', 'AUTOTRACE'); it('plot', 'Print', 'PLOT'); it('book', 'Buku Panduan (PDF)', 'PANDUAN'); it('units', 'Units (Satuan & Desimal)', 'UNITS'); it('purge', 'Drawing Utilities (Purge)', 'PURGE'); it('close', 'Close', 'CLOSE');
     const rec = this.app.recentList();
     if (!rec.length) R.append(h('div', { class: 'hint' }, 'Belum ada.'));
     rec.slice(0, 12).forEach(x => R.append(h('div', { title: x.name, onclick: () => { closeMenu(); this.app.openRecent(x.key); } }, x.name)));
@@ -114,7 +116,7 @@ export class UI {
     setTimeout(() => { const off = ev => { if (!m.contains(ev.target) && !$('#appbtn').contains(ev.target)) { m.remove(); document.removeEventListener('pointerdown', off, true); } }; document.addEventListener('pointerdown', off, true); }, 0);
     void e;
   }
-  setTitle() { $('#docname').textContent = this.doc.name + (this.doc.dirty ? ' *' : ''); document.title = this.doc.name + ' — Amatu CAD'; }
+  setTitle() { if (this.app.showStart) { $('#docname').textContent = 'Dashboard'; document.title = 'Dashboard — Amatu CAD'; return; } $('#docname').textContent = this.doc.name + (this.doc.dirty ? ' *' : ''); document.title = this.doc.name + ' — Amatu CAD'; }
 
   // ================= Ribbon =================
   buildTabs() {
@@ -141,7 +143,9 @@ export class UI {
     const els = [...R.children];
     els.forEach((el, i) => { if (el._full) { el.replaceWith(el._full); els[i] = el._full; } });
     const firstIcon = items => { for (const it of items) { if (it.t === 'col') { const r = firstIcon(it.items); if (r) return r; } else if (it.i || it.dd) return it.dd ? it.dd[0].i : it.i; } return 'panel'; };
-    for (let i = els.length - 1; i >= 0 && R.scrollWidth > R.clientWidth + 1; i--) {
+    const order = els.map((_, i) => i).reverse().sort((a, b) => !!panels[a]?.keep - !!panels[b]?.keep); // panel "keep" diciutkan paling akhir
+    for (const i of order) {
+      if (R.scrollWidth <= R.clientWidth + 1) break;
       const full = els[i], p = panels[i]; if (!p) continue;
       const btn = h('button', { class: 'rbig', title: p.n }, h('span', { html: icon(firstIcon(p.items)) }), h('span', {}, p.n, h('span', { class: 'dd arrow' }, '▾')));
       btn.onclick = () => this.panelFlyout(full, btn);
@@ -357,7 +361,7 @@ export class UI {
   }
   buildFileTabs() {
     const T = this.el.ftabs; T.innerHTML = '';
-    T.append(h('div', { class: 'ftab' + (this.app.showStart ? ' on' : ''), onclick: () => this.app.showStartPage(true) }, 'Start'));
+    T.append(h('div', { class: 'ftab' + (this.app.showStart ? ' on' : ''), title: 'Daftar file pekerjaan', onclick: () => this.app.showStartPage(true) }, 'Dashboard'));
     this.app.docs.forEach((d, i) => T.append(h('div', { class: 'ftab' + (!this.app.showStart && d === this.doc ? ' on' : ''), title: d.name, onclick: () => this.app.switchDoc(i), oncontextmenu: e => { e.preventDefault(); menu([{ l: 'New', fn: () => this.app.exec('NEW') }, { l: 'Save', fn: () => { this.app.switchDoc(i); this.app.exec('QSAVE'); } }, { l: 'Close', fn: () => this.app.closeDoc(i) }, { l: 'Close All Other Drawings', fn: () => this.app.closeOthers(i) }], e.clientX, e.clientY); } },
       h('span', {}, d.name), d.dirty ? h('span', { class: 'dirty' }, '●') : null, h('span', { class: 'x', title: 'Close', onclick: e => { e.stopPropagation(); this.app.closeDoc(i); } }, '×'))));
     T.append(h('div', { class: 'ftab add', title: 'New Drawing (Ctrl+N)', onclick: () => this.app.exec('NEW') }, '+'));

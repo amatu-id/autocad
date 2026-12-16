@@ -5,10 +5,10 @@ import { CMDS, ALIAS, setEditorRef } from './commands.js';
 import { Doc, newLayout, fitVp, PAPERS, SCALES, UNIT_MM, scaleLabel, paperSize } from './doc.js';
 import { exportDXF, parseDXF, DXF_VERSIONS, UNITS_FROM_INS } from './dxf.js';
 import { exportPDF, exportSVG, renderPNG, exportDAE, tempLayout, download } from './export.js';
-import { drawLayout } from './render.js';
+import { drawLayout, drawEntities } from './render.js';
 import { LTYPES, bbox } from './ent.js';
 import { bbOk, rectOf } from './geom.js';
-import { $, h, win, toast, sel, num, chk } from './dom.js';
+import { $, h, win, toast, sel, num, chk, menu } from './dom.js';
 import { icon } from './icons.js';
 import { buildSample } from './sample.js';
 import * as D from './dialogs.js';
@@ -24,14 +24,17 @@ const idb = (() => {
     put: (k, v) => tx('readwrite', s => s.put(v, k)).catch(() => { }),
     get: k => tx('readonly', s => s.get(k)).catch(() => null),
     del: k => tx('readwrite', s => s.delete(k)).catch(() => { }),
-    all: async () => { try { const db = await open(); return await new Promise(res => { const out = [], t = db.transaction('docs'), c = t.objectStore('docs').openCursor(); c.onsuccess = () => { const x = c.result; if (x) { out.push({ key: x.key, ...x.value }); x.continue(); } else res(out); }; c.onerror = () => res(out); }); } catch { return []; } },
+    // daftar dokumen saja; baris foto (img|…) dilewati agar dashboard cepat
+    docs: async () => { try { const db = await open(); return await new Promise(res => { const out = [], t = db.transaction('docs'), c = t.objectStore('docs').openCursor(); c.onsuccess = () => { const x = c.result; if (!x) return res(out); if (String(x.key).startsWith('img|')) return x.continue('img}'); if (x.value?.data) out.push({ key: x.key, ...x.value }); x.continue(); }; c.onerror = () => res(out); }); } catch { return []; } },
   };
 })();
 const LS = { get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { } } };
 
 class App {
   constructor() {
-    this.docs = []; this.doc = null; this.showStart = false; this.recent = [];
+    this.docs = []; this.doc = null; this.showStart = false; this.recent = []; this.ready = false;
+    try { this.reloaded = sessionStorage.getItem('amatucad-in') === '1' && performance.getEntriesByType('navigation')[0]?.type === 'reload'; } catch { this.reloaded = false; }
+    this.dash = { sort: 'ts', view: 'grid', ...LS.get('amatucad-dash', {}), q: '' };
     const cv = { base: $('#cv-base'), sel: $('#cv-sel'), over: $('#cv-over'), wrap: $('#wrap') };
     this.ed = new Editor(this, cv);
     this.ed.cmds = CMDS; this.ed.alias = ALIAS; setEditorRef(this.ed);
@@ -44,6 +47,7 @@ class App {
     this.addDoc(this.makeDoc('Drawing1'), false);
     this.ui = new UI(this); this.ui.DESC = DESC;
     this.ui.print('Amatu CAD 2027 — ketik perintah (mis. L, PL, C, REC, TR, O, DLI) atau F1 untuk bantuan.', 'ok');
+    this.showStartPage(true);
     this.restore();
     window.addEventListener('beforeunload', e => { this.persistSession(); if (this.docs.some(d => d.dirty && !d.saved)) { e.preventDefault(); e.returnValue = ''; } });
     window.addEventListener('resize', () => { this.ed.resize(); this.ui?.fitRibbon(); });
@@ -62,18 +66,22 @@ class App {
   }
   initView(d) { const r = $('#wrap').getBoundingClientRect(); d.ui = { view: { scale: Math.max(0.2, (r.width || 1000) / 420), ox: 60, oy: (r.height || 600) - 60 }, space: -1, ms: false, pviews: {}, sel: new Set(), vstack: [] }; }
   addDoc(d, show = true) {
-    this.docs.push(d); this.doc = d; this.showStart = false;
-    if (show) { $('#startpage').hidden = true; this.ed.clearSel?.(); this.ui?.refresh(); this.ed.invalidate(); }
+    this.docs.push(d); this.doc = d;
+    if (show) { this.leaveDash(); this.ed.clearSel?.(); this.ui?.refresh(); this.ed.invalidate(); }
     return d;
   }
   switchDoc(i) {
     if (this.ed.cmd) this.ed.cancel();
-    this.doc = this.docs[i]; this.showStart = false; $('#startpage').hidden = true;
+    this.doc = this.docs[i]; this.leaveDash();
     this.ui.refresh(); this.ed.invalidate(); this.ui.focusCmd();
+    if (this.doc._fit) { this.doc._fit = false; setTimeout(() => this.ed.zoomExtents(), 30); }
   }
+  leaveDash() { this.showStart = false; $('#startpage').hidden = true; $('#app').classList.remove('dash'); try { sessionStorage.setItem('amatucad-in', '1'); } catch { } }
   nextDoc(d) { if (!this.docs.length) return; const i = this.docs.indexOf(this.doc); this.switchDoc((i + d + this.docs.length) % this.docs.length); }
   newDoc(opt = {}) {
-    let n = 1; while (this.docs.some(d => d.name === 'Drawing' + n)) n++;
+    if (this.showStart) this.docs = this.docs.filter(d => d.model.length || d.dirty); // gambar kosong bawaan tidak ikut jadi tab
+    const used = new Set([...this.docs, ...this.recent].map(d => d.name));
+    let n = 1; while (used.has('Drawing' + n)) n++;
     const d = this.makeDoc(opt.name || 'Drawing' + n);
     if (opt.sample) { d.set.units = 'mm'; d.dim.dec = 0; buildSample(d); } // contoh digambar dalam mm
     if (opt.layout) { d.layouts[0].paper = opt.layout; }
@@ -92,9 +100,17 @@ class App {
   }
   closeOthers(i) { const keep = this.docs[i]; this.docs = [keep]; this.doc = keep; this.ui.refresh(); this.ed.invalidate(); this.persistSession(); }
   showStartPage(on) {
-    this.showStart = on; const sp = $('#startpage'); sp.hidden = !on;
-    if (on) { if (this.ed.cmd) this.ed.cancel(); this.buildStart(); }
-    this.ui.buildFileTabs();
+    if (!on) { this.leaveDash(); this.ui.buildFileTabs(); this.ui.setTitle(); return; }
+    this.showStart = true; $('#startpage').hidden = false; $('#app').classList.add('dash');
+    try { sessionStorage.removeItem('amatucad-in'); } catch { }
+    if (this.ed.cmd) this.ed.cancel();
+    if (this.ready) this.persistSession();
+    this.buildStart(); this.ui.buildFileTabs(); this.ui.setTitle();
+    if (this.ready) this.loadRecent();
+  }
+  async loadRecent() {
+    this.recent = (await idb.docs()).sort((a, b) => b.ts - a.ts);
+    if (this.showStart) this.drawFiles();
   }
   exec(text) {
     text = String(text).trim();
@@ -138,23 +154,23 @@ class App {
   saveOpts() { LS.set('amatucad-opt', this.ed.opt); }
   async restore() {
     const S = LS.get('amatucad-session', null);
-    const raw = await idb.all(), all = raw.filter(x => !String(x.key).startsWith('img|')).sort((a, b) => b.ts - a.ts);
+    const boot = this.docs[0], all = (await idb.docs()).sort((a, b) => b.ts - a.ts);
     this.recent = all;
     // Tidak ada pemangkasan otomatis: data IndexedDB ini tersinkron ke akun, jadi
     // menghapus gambar "lama" di satu perangkat menghapusnya di semua perangkat.
     // (Gambar raster juga bisa tiba lebih dulu dari dokumen pemakainya.)
-    if (S && S.keys?.length) {
-      const docs = [];
-      for (const k of S.keys) { const r = all.find(x => x.key === k); if (!r) continue; try { const d = this.makeDoc(r.name); d.key = k; d.load(JSON.parse(r.data)); d._stored = true; docs.push(d); this.loadImgs(d, r.imgKeys); } catch (e) { console.warn(e); } }
-      if (docs.length) {
-        this.docs = docs; this.doc = docs.find(d => d.key === S.cur) || docs[0];
-        this.ui.refresh(); setTimeout(() => this.ed.zoomExtents(), 50);
-        this.ui.print(`Drawing Recovery: ${docs.length} gambar dipulihkan dari sesi sebelumnya.`, 'ok');
-        return;
-      }
+    const docs = [];
+    for (const k of S?.keys || []) { const r = all.find(x => x.key === k); if (!r || this.docs.some(d => d.key === k)) continue; try { const d = this.makeDoc(r.name); d.key = k; d.load(JSON.parse(r.data)); d._stored = true; d._fit = true; docs.push(d); this.loadImgs(d, r.imgKeys); } catch (e) { console.warn(e); } }
+    if (docs.length) {
+      this.docs = [...docs, ...this.docs.filter(d => d !== boot || d.model.length || d.dirty || !this.showStart)]; // yang sudah dibuka pengguna selama memuat tetap ada
+      if (!this.docs.includes(this.doc)) this.doc = docs.find(d => d.key === S.cur) || docs[0];
+      this.ui.print(`Drawing Recovery: ${docs.length} gambar dipulihkan dari sesi sebelumnya.`, 'ok');
     }
+    this.ready = true;
     this.ui.refresh();
-    this.showStartPage(true);
+    // Buka situs = dashboard. Muat ulang halaman (F5 / sinkron dari perangkat lain) saat sedang menggambar = kembali ke lembar kerja.
+    if (docs.length && this.showStart && this.reloaded) this.switchDoc(this.docs.indexOf(this.doc));
+    else if (this.showStart) this.drawFiles();
   }
   recentList() { return this.recent.map(r => ({ key: r.key, name: r.name, ts: r.ts })); }
   async openRecent(key) {
@@ -388,30 +404,98 @@ class App {
 
   // ---------- Start page ----------
   buildStart() {
-    const sp = $('#startpage'); sp.innerHTML = '';
-    const act = (i, t, s, fn) => h('button', { onclick: fn }, h('span', { html: icon(i) }), h('span', {}, t, h('small', {}, s)));
-    const recent = this.recent.slice(0, 8);
-    const cards = h('div', { class: 'sp-cards' });
-    const card = (t, s, fn, draw) => { const c = h('canvas', { width: 380, height: 240 }); cards.append(h('button', { class: 'sp-card', onclick: fn }, c, h('div', {}, h('b', {}, t), h('small', {}, s)))); setTimeout(() => draw(c), 0); };
-    const thumb = (d, c) => { const x = c.getContext('2d'); x.fillStyle = '#212830'; x.fillRect(0, 0, c.width, c.height); const bb = d.extents(d.model); if (!bbOk(bb)) return; const s = Math.min((c.width - 20) / (bb.x2 - bb.x1 || 1), (c.height - 20) / (bb.y2 - bb.y1 || 1)); import('./render.js').then(R => R.drawEntities(x, d.model, d, { scale: s, ox: c.width / 2 - (bb.x1 + bb.x2) / 2 * s, oy: c.height / 2 + (bb.y1 + bb.y2) / 2 * s, w: c.width, h: c.height }, { bg: 'dark', cull: false })); };
-    card('Contoh: Denah Rumah Tipe 45', 'As, dinding, kusen, dimensi, kop A3', () => this.newDoc({ sample: true, name: 'Denah-Tipe-45' }), c => { const d = new Doc('x'); buildSample(d); thumb(d, c); });
-    for (const r of recent) card(r.name, new Date(r.ts).toLocaleString('id-ID'), () => this.openRecent(r.key), c => { try { const d = new Doc('x'); d.load(JSON.parse(r.data)); thumb(d, c); } catch { } });
-    const keys = [['L', 'Line'], ['PL', 'Polyline'], ['C', 'Circle'], ['REC', 'Rectangle'], ['H', 'Hatch'], ['T', 'Mtext'], ['M', 'Move'], ['CO', 'Copy'], ['RO', 'Rotate'], ['TR', 'Trim'], ['EX', 'Extend'], ['O', 'Offset'], ['F', 'Fillet'], ['AR', 'Array'], ['DLI', 'Dim Linear'], ['LA', 'Layer'], ['Ctrl+P', 'Plot PDF'], ['F8', 'Ortho'], ['F3', 'Osnap'], ['F12', 'Dyn input']];
+    const sp = $('#startpage'), V = this.dash; sp.innerHTML = '';
+    const act = (i, t, s, fn, pri) => h('button', { class: pri ? 'pri' : '', onclick: fn }, h('span', { html: icon(i) }), h('span', {}, t, h('small', {}, s)));
+    const blankOr = (name, fn) => () => { if (this.doc.model.length) this.newDoc({ name }); else this.showStartPage(false); fn(); };
+    const keys = [['L', 'Line'], ['PL', 'Polyline'], ['C', 'Circle'], ['REC', 'Rectangle'], ['H', 'Hatch'], ['T', 'Mtext'], ['M', 'Move'], ['CO', 'Copy'], ['RO', 'Rotate'], ['TR', 'Trim'], ['EX', 'Extend'], ['O', 'Offset'], ['F', 'Fillet'], ['AR', 'Array'], ['D', 'Dimstyle'], ['OD', 'Otomatis Dimstyle'], ['DLI', 'Dim Linear'], ['LA', 'Layer'], ['Ctrl+P', 'Plot PDF'], ['F8', 'Ortho'], ['F3', 'Osnap'], ['F12', 'Dyn input']];
+    const save = () => LS.set('amatucad-dash', { sort: V.sort, view: V.view });
+    const vb = (v, i, t) => h('button', { class: V.view === v ? 'on' : '', title: t, 'aria-label': t, 'aria-pressed': String(V.view === v), html: icon(i), onclick: e => { V.view = v; save(); e.currentTarget.parentNode.querySelectorAll('button').forEach(b => { const on = b === e.currentTarget; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }); this.drawFiles(); } });
+    this.filesEl = h('div', { class: 'dash-files' }); this.countEl = h('span', { class: 'dash-count' });
+    const file = h('section', { class: 'dash-main' },
+      h('div', { class: 'dash-bar' }, h('h2', {}, 'File pekerjaan', this.countEl),
+        h('input', { type: 'search', class: 'dash-q', placeholder: 'Cari nama file', 'aria-label': 'Cari nama file', value: V.q, oninput: e => { V.q = e.target.value; this.drawFiles(); } }),
+        sel([['ts', 'Terakhir diubah'], ['name', 'Nama A–Z'], ['size', 'Ukuran terbesar']], V.sort, x => { V.sort = x; save(); this.drawFiles(); }, { 'aria-label': 'Urutkan' }),
+        h('div', { class: 'dash-view' }, vb('grid', 'grid', 'Tampilan kartu'), vb('list', 'list', 'Tampilan daftar'))),
+      this.filesEl,
+      h('details', { class: 'dash-keys' }, h('summary', {}, 'Shortcut favorit'), h('div', { class: 'sp-keys' }, ...keys.map(([k, l]) => h('div', {}, h('kbd', {}, k), ' ', l)))));
     sp.append(h('div', { class: 'sp-grid' },
-      h('div', {}, h('div', { class: 'sp-brand', html: `<svg viewBox="0 0 32 32"><rect width="32" height="32" rx="7" fill="#101c2e"/><path d="M7 25L16 6l9 19M11 18h10" fill="none" stroke="#F2C94C" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg><div><h1>Amatu CAD 2027</h1><p>Drafting & Annotation · CAD 2D di browser</p></div>` }),
+      h('aside', {}, h('div', { class: 'sp-brand', html: `<svg viewBox="0 0 32 32"><rect width="32" height="32" rx="7" fill="#101c2e"/><path d="M7 25L16 6l9 19M11 18h10" fill="none" stroke="#F2C94C" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg><div><h1>Amatu CAD</h1><p>Daftar file pekerjaan</p></div>` }),
         h('div', { class: 'sp-act' },
-          act('new', 'New Drawing', `Template acadiso (${this.ed.opt.units || 'mm'}) · Ctrl+N`, () => this.newDoc()),
-          act('sheet', 'New — Gambar Kerja A3', 'Layout A3 + kop Indonesia siap plot', () => { const d = this.newDoc({ layout: 'A3' }); d.layouts[0].tb.title = 'JUDUL GAMBAR'; }),
-          act('open', 'Open Files…', 'DXF (R12 – 2018/2027) atau .amcad · Ctrl+O', () => this.open()),
-          act('door', 'Contoh Denah Rumah', 'Pelajari fitur dengan contoh', () => this.newDoc({ sample: true, name: 'Denah-Tipe-45' })),
-          act('map', 'Site Plan dari Google Maps', 'Cari lokasi → capture → skala riil + tracing otomatis', () => { const blank = !this.doc.model.length; if (!blank) this.newDoc({ name: 'Site-Plan' }); else this.showStartPage(false); openGeoMap(this, { mode: 'poly' }); }),
-          act('autotrace', 'Gambar dari Foto / Sketsa', 'Auto Trace: unggah gambar → garis CAD otomatis', () => { const blank = !this.doc.model.length; if (!blank) this.newDoc({ name: 'Auto-Trace' }); else this.showStartPage(false); autoTrace(this); }),
-          this.docs.some(d => d.model.length) ? act('start', 'Kembali ke gambar', this.doc.name, () => this.showStartPage(false)) : null,
-          act('book', 'Buku Panduan (PDF)', 'Kode perintah, langkah kerja & setelan', () => D.guide(this.ui)),
-          act('help', 'Perintah & Shortcut', 'F1', () => D.help(this.ui)))),
-      h('div', {}, h('h3', { class: 'sp-h' }, recent.length ? 'Recent Documents & Contoh' : 'Contoh'), cards,
-        h('h3', { class: 'sp-h' }, 'Shortcut favorit (sama seperti AutoCAD)'), h('div', { class: 'sp-keys' }, ...keys.map(([k, l]) => h('div', {}, h('kbd', {}, k), ' ', l))),
-        h('div', { class: 'note', style: { marginTop: '18px', maxWidth: '760px' } }, 'Ekspor: PDF gambar kerja (vektor, multi-lembar dengan kop), DXF untuk AutoCAD R12, 2000, 2004, 2007, 2010, 2013 sampai 2018–2027, SketchUp (.dae), SVG dan PNG. Semua gambar tersimpan otomatis di browser ini (Drawing Recovery).'))));
+          act('new', 'Gambar baru', `Lembar kosong, satuan ${this.ed.opt.units || 'mm'}`, () => this.newDoc(), true),
+          act('sheet', 'Gambar kerja A3', 'Layout A3 dengan kop siap cetak', () => { const d = this.newDoc({ layout: 'A3' }); d.layouts[0].tb.title = 'JUDUL GAMBAR'; }),
+          act('open', 'Buka file dari perangkat', '.amcad atau .dxf', () => this.open()),
+          act('map', 'Site plan dari Google Maps', 'Cari lokasi, lalu tracing berskala', blankOr('Site-Plan', () => openGeoMap(this, { mode: 'poly' }))),
+          act('autotrace', 'Gambar dari foto / sketsa', 'Auto Trace menjadi garis CAD', blankOr('Auto-Trace', () => autoTrace(this))),
+          act('door', 'Contoh denah rumah', 'Tipe 45 lengkap dengan layout', () => this.newDoc({ sample: true, name: 'Denah-Tipe-45' }))),
+        h('div', { class: 'dash-help' }, h('button', { onclick: () => D.guide(this.ui) }, 'Buku panduan'), h('button', { onclick: () => D.help(this.ui) }, 'Perintah & shortcut'))),
+      file));
+    this.drawFiles();
+  }
+  // Daftar file di dashboard: kartu/daftar dengan pratinjau yang digambar saat terlihat di layar.
+  drawFiles() {
+    const box = this.filesEl, V = this.dash; if (!box) return;
+    this._io?.disconnect(); box.innerHTML = ''; box.className = 'dash-files ' + V.view;
+    const n = this.recent.length, q = V.q.trim().toLowerCase();
+    this.countEl.textContent = this.ready ? String(n) : '';
+    if (!this.ready) { box.append(h('p', { class: 'dash-empty' }, 'Memuat daftar file…')); return; }
+    if (!n) { box.append(h('div', { class: 'dash-empty' }, h('b', {}, 'Belum ada file pekerjaan'), h('p', {}, 'Gambar yang Anda buat tersimpan otomatis dan muncul di sini.'), h('button', { class: 'btn pri', onclick: () => this.newDoc() }, 'Gambar baru'))); return; }
+    const list = this.recent.filter(r => String(r.name).toLowerCase().includes(q));
+    list.sort(V.sort === 'name' ? (a, b) => String(a.name).localeCompare(String(b.name), 'id', { numeric: true }) : V.sort === 'size' ? (a, b) => b.data.length - a.data.length : (a, b) => b.ts - a.ts);
+    if (!list.length) { box.append(h('p', { class: 'dash-empty' }, `Tidak ada file bernama “${V.q.trim()}”.`)); return; }
+    const when = ts => { const d = new Date(ts), t = d.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }), days = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(ts).setHours(0, 0, 0, 0)) / 864e5); return days === 0 ? `Hari ini ${t}` : days === 1 ? `Kemarin ${t}` : `${d.toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' })} ${t}`; };
+    const size = b => b < 1048576 ? Math.max(1, Math.round(b / 1024)) + ' KB' : (b / 1048576).toFixed(1).replace('.', ',') + ' MB';
+    const io = this._io = new IntersectionObserver(es => es.forEach(x => { if (!x.isIntersecting) return; io.unobserve(x.target); this.thumb(x.target); }), { root: $('#startpage'), rootMargin: '200px' });
+    for (const r of list) {
+      const c = h('canvas', { width: 380, height: 240, 'aria-hidden': 'true' }); c._r = r; c._info = h('span', {}, '');
+      const opened = this.docs.some(d => d.key === r.key);
+      const more = e => { e.preventDefault(); e.stopPropagation(); const b = e.currentTarget.getBoundingClientRect(), at = e.type === 'contextmenu' ? [e.clientX, e.clientY] : [b.left, b.bottom + 2]; this.fileMenu(r, ...at); };
+      box.append(h('div', { class: 'dash-file', oncontextmenu: more },
+        h('button', { class: 'dash-open', title: r.name, onclick: () => this.openRecent(r.key) }, c,
+          h('span', { class: 'dash-name' }, h('b', {}, r.name), opened ? h('em', {}, 'Terbuka') : null),
+          h('small', {}, h('span', {}, when(r.ts)), h('span', {}, size(r.data.length)), c._info)),
+        h('button', { class: 'dash-more', title: 'Menu file', 'aria-label': `Menu file ${r.name}`, onclick: more }, '⋯')));
+      io.observe(c);
+    }
+  }
+  thumb(c) {
+    const x = c.getContext('2d'); x.fillStyle = '#212830'; x.fillRect(0, 0, c.width, c.height);
+    try {
+      const d = new Doc('x'); d.load(JSON.parse(c._r.data)); c._info.textContent = `${d.model.length} objek`;
+      const bb = d.extents(d.model); if (!bbOk(bb)) return;
+      const s = Math.min((c.width - 20) / (bb.x2 - bb.x1 || 1), (c.height - 20) / (bb.y2 - bb.y1 || 1));
+      drawEntities(x, d.model, d, { scale: s, ox: c.width / 2 - (bb.x1 + bb.x2) / 2 * s, oy: c.height / 2 + (bb.y1 + bb.y2) / 2 * s, w: c.width, h: c.height }, { bg: 'dark', cull: false });
+    } catch (e) { console.warn(e); }
+  }
+  fileMenu(r, x, y) {
+    const load = async () => { const o = this.docs.find(d => d.key === r.key); if (o) return o; const d = new Doc(r.name); d.load(JSON.parse(r.data)); await this.loadImgs(d, r.imgKeys); return d; };
+    const dl = async fmt => { try { download(await this.serialize(await load(), fmt), `${r.name}.${fmt === 'amcad' ? 'amcad' : 'dxf'}`); } catch (e) { console.error(e); this.ui.alert('Gagal mengunduh', e.message); } };
+    menu([{ l: 'Buka', i: 'open', fn: () => this.openRecent(r.key) }, { l: 'Ganti nama…', i: 'text', fn: () => this.renameFile(r) }, { l: 'Duplikat', i: 'copy', fn: () => this.copyFile(r) }, '-',
+      { l: 'Unduh .amcad', i: 'save', fn: () => dl('amcad') }, { l: 'Unduh DXF (AutoCAD)', i: 'dxf', fn: () => dl(this.lastDxf || 'R2018') }, '-', { l: 'Hapus…', i: 'erase', fn: () => this.deleteFile(r) }], x, y);
+  }
+  renameFile(r) {
+    const i = h('input', { value: r.name, style: { width: '100%' }, 'aria-label': 'Nama file', autofocus: true, onkeydown: e => { if (e.key === 'Enter') { e.preventDefault(); ok(); } } });
+    const ok = async () => {
+      const name = i.value.trim(); if (!name) { i.focus(); return; } w.close();
+      const cur = await idb.get(r.key); if (!cur) { toast('File tidak ditemukan.'); return this.loadRecent(); }
+      const o = this.docs.find(d => d.key === r.key); if (o) o.name = name;
+      await idb.put(r.key, { ...cur, name }); await this.loadRecent(); this.ui.buildFileTabs();
+    };
+    const w = win({ title: 'Ganti nama file', body: i, width: 380, buttons: [{ label: 'Simpan', pri: true, fn: ok }, { label: 'Batal', fn: x => x.close() }] });
+    setTimeout(() => i.select(), 40);
+  }
+  async copyFile(r) {
+    const cur = await idb.get(r.key); if (!cur) { toast('File tidak ditemukan.'); return this.loadRecent(); }
+    const names = new Set(this.recent.map(x => x.name)); let n = 1, name = `${cur.name} - Salinan`; while (names.has(name)) name = `${cur.name} - Salinan ${++n}`;
+    await idb.put('doc-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), { ...cur, name, ts: Date.now() });
+    await this.loadRecent(); toast(`Dibuat: ${name}`);
+  }
+  deleteFile(r) {
+    win({ title: 'Hapus file', width: 420, body: h('p', { style: { margin: '4px 0' } }, `Hapus “${r.name}” dari daftar pekerjaan? File ini juga hilang di perangkat lain yang memakai akun Anda, dan tidak bisa dikembalikan.`), buttons: [{ label: 'Hapus', pri: true, fn: async w => {
+      w.close();
+      const i = this.docs.findIndex(d => d.key === r.key);
+      if (i >= 0) { const was = this.docs.splice(i, 1)[0]; if (!this.docs.length) this.docs.push(this.makeDoc('Drawing1')); if (this.doc === was) this.doc = this.docs[0]; this.ui.refresh(); }
+      await idb.del(r.key); this.persistSession(); await this.loadRecent(); toast(`Dihapus: ${r.name}`);
+    } }, { label: 'Batal', fn: w => w.close() }] });
   }
 
   // ---------- perintah tambahan ----------
@@ -419,6 +503,7 @@ class App {
     const C = (n, fn, o = {}) => { CMDS[n] = { fn, noUndo: true, ...o }; (o.alias || []).forEach(a => ALIAS[a] = n); };
     delete ALIAS.EXPORTPDF; delete ALIAS.EXPORTSKP; delete ALIAS.EXPORTDWG;
     C('EXPORTPDF', async () => download(await exportPDF([this.curLayoutOrAuto()], this.doc, { mono: true }), `${this.doc.name}.pdf`));
+    C('DASHBOARD', () => { setTimeout(() => this.showStartPage(true), 0); }, { alias: ['GOTOSTART', 'BERANDA', 'FILES', 'DAFTARFILE'], noEcho: true });
     C('AUTOSHEET', () => this.autoSheet(), { alias: ['GAMBARKERJA', 'GK'] });
     C('PANDUAN', () => { D.guide(this.ui); }, { alias: ['GUIDE', 'MANUAL', 'BUKUPANDUAN', 'PANDUANPDF', 'BUKU', 'TUTORIAL'] });
     C('EXPORT_DXF', () => this.exportDialog('dxf'), { alias: ['EXPORTDWG'] });

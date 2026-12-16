@@ -106,7 +106,7 @@ export function fitVp(L, doc, force) {
       const N = PREF_SCALES.find(n => ew / n <= w * 0.9 && eh / n <= h * 0.9) || Math.ceil(Math.max(ew / (w * .9), eh / (h * .9)));
       s = u / N; cx = (ext.x1 + ext.x2) / 2; cy = (ext.y1 + ext.y2) / 2;
     }
-    L.vp = { s, cx, cy, lock: false };
+    L.vp = { s, cx, cy, lock: false, auto: [s, cx, cy] };
   }
   L.vp.x = F.vp.x1; L.vp.y = F.vp.y1; L.vp.w = w; L.vp.h = h;
   return L.vp;

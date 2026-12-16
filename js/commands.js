@@ -8,6 +8,7 @@ import {
   TYPE_NAMES, textW, decodeText, dimValue, fmtNum, PATTERNS, colorName, lwName, hit,
 } from './ent.js';
 import { findBoundary } from './boundary.js';
+import { applyAutoStyle, autoDimension, dimLayer } from './autodim.js';
 
 export const CMDS = {}, ALIAS = {};
 const def = (name, fn, o = {}) => { CMDS[name] = { fn, ...o }; (o.alias || []).forEach(a => ALIAS[a] = name); };
@@ -1169,6 +1170,29 @@ def('DIM', async ed => {
     if (e && e.type === 'line' && !isAxis(p1, p2)) ed.add({ ...d, kind: 'ali', dl: q }); else ed.add({ ...d, dl: q, rot: autoRot(p1, p2, q) });
   }
 });
+const styleInfo = (ed, r) => `Dimstyle otomatis: skala ${r.label}, teks ${fmtNum(ed.doc.dim.txt, 1, ',')} mm di kertas, ${r.dec ? r.dec + ' desimal' : 'tanpa desimal'}`;
+// DIMSTYLE: sesuaikan gaya dimensi dengan ukuran gambar, lalu langsung mengukur.
+def('DIMSTYLE', async ed => {
+  if (ed.layout && !ed.U.ms) ed.msg('Gaya dihitung dari gambar di Model.');
+  const r = applyAutoStyle(ed.doc, ed.opt.dimDec);
+  if (!r) { ed.msg('Gambar masih kosong. Gambar objek dulu, lalu jalankan DIMSTYLE lagi.', 'err'); return; }
+  ed.invalidate(); ed.msg(styleInfo(ed, r) + '. Klik garis/lingkaran atau dua titik untuk mengukur, Enter untuk selesai.', 'ok');
+  const old = new Set(ed.ents), keep = ed.doc.clayer, lay = dimLayer(ed.doc); ed.doc.clayer = lay; // hasil ukur masuk layer dimensi
+  try { await CMDS.DIM.fn(ed); }
+  finally { ed.doc.clayer = keep; ed.ents.forEach(e => { if (e.type === 'dim' && !old.has(e)) Object.assign(e, { color: 256, lt: 'ByLayer', lw: -1 }); }); ed.ui.refresh(); }
+}, { alias: ['D', 'DST', 'DIMSTY', 'DIMSTLYE'] });
+// OTODIM: tarikan ukuran otomatis untuk seluruh gambar, atau hanya objek yang sedang terpilih.
+def('OTODIM', async ed => {
+  if (ed.layout && !ed.U.ms) { ed.U.space = -1; ed.U.ms = false; ed.sel.clear(); ed.ui.refresh(); }
+  const r = autoDimension(ed.doc, ed.takePickfirst(), ed.opt.dimDec);
+  if (!r) { ed.msg('Gambar masih kosong. Gambar objek dulu, lalu jalankan Otomatis Dimstyle lagi.', 'err'); ed.ui.toast('Gambar masih kosong.'); return; }
+  if (r.count) { ed.msg(`${styleInfo(ed, r)}. ${r.count} ukuran dibuat${r.replaced ? `, ${r.replaced} ukuran otomatis lama diganti` : ''}.`, 'ok'); ed.ui.toast(`${r.count} ukuran dibuat · skala ${r.label}`); }
+  else { const t = r.kept ? 'Semua sisi gambar ini sudah punya ukuran.' : 'Tidak ada sisi yang bisa diukur pada objek ini.'; ed.msg(t); ed.ui.toast(t); }
+  ed.ui.refresh();
+  // tampilkan semua ukuran di atas jendela command line
+  const bb = ed.doc.extents(ed.doc.model), wrap = document.getElementById('wrap').getBoundingClientRect(), cover = Math.min(wrap.height * 0.4, Math.max(0, wrap.bottom - document.getElementById('cmd').getBoundingClientRect().top));
+  bb.y1 -= (bb.y2 - bb.y1) * cover / (wrap.height - cover); ed.zoomRect(bb);
+}, { alias: ['OTOMATISDIMSTYLE', 'AUTODIM', 'DIMOTOMATIS', 'DIMAUTO', 'QDIM', 'OD'] });
 const isAxis = (a, b) => Math.abs(a.x - b.x) < 1e-9 || Math.abs(a.y - b.y) < 1e-9;
 async function chainDim(ed, mode) {
   let base = lastDim(ed);
@@ -1406,7 +1430,7 @@ uiCmd('DSETTINGS', ed => ed.ui.draftingDialog('snap'), { alias: ['DS', 'SE', 'DD
 uiCmd('OSNAP', ed => ed.ui.draftingDialog('osnap'), { alias: ['OS', 'DDOSNAP'] });
 uiCmd('UNITS', ed => ed.ui.unitsDialog(), { alias: ['UN', 'DDUNITS'], undo: true });
 uiCmd('OPTIONS', ed => ed.ui.optionsDialog(), { alias: ['OP', 'PREFERENCES', 'CONFIG'] });
-uiCmd('DIMSTYLE', ed => ed.ui.dimStyleDialog(), { alias: ['D', 'DST', 'DDIM', 'DIMSTY'], undo: true });
+uiCmd('DIMSTYLESET', ed => ed.ui.dimStyleDialog(), { alias: ['DDIM', 'DIMSTYLEDIALOG', 'SETDIMSTYLE'], undo: true });
 uiCmd('STYLE', ed => ed.ui.textStyleDialog(), { alias: ['ST', 'DDSTYLE'], undo: true });
 uiCmd('COLOR', ed => ed.ui.colorDialog(null, c => { ed.doc.set.ccolor = c; ed.ui.refresh(); }), { alias: ['COL', 'COLOUR', 'DDCOLOR'] });
 uiCmd('LINETYPE', ed => ed.ui.linetypeDialog(), { alias: ['LT', 'LTYPE', 'DDLTYPE'], undo: true });

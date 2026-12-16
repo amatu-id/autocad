@@ -104,6 +104,7 @@ const P = {
   options: `<circle cx="16" cy="16" r="4" fill="none" stroke="currentColor" stroke-width="2"/>` + s('M16 3v4M16 25v4M3 16h4M25 16h4M6.8 6.8l2.8 2.8M22.4 22.4l2.8 2.8M6.8 25.2l2.8-2.8M22.4 9.6l2.8-2.8'),
   purge: s('M8 9h16l-2 19H10z') + s('M5 9h22M13 5h6', R),
   overkill: s('M4 10h20M8 16h20M4 22h20', 'currentColor', 1.6) + s('M22 6l6 6M28 6l-6 6', R, 1.6),
+  otodim: s('M5 20V6M27 20V6', 'currentColor', 1.6) + s('M3 10h26', B) + s('M7 8l-4 4M18 8l-4 4M29 8l-4 4', B, 1.6) + s('M16 13v4', 'currentColor', 1.4) + f('M21 15l-9 8h6l-4 7 10-9h-6z', Y),
   dimstyle: s('M6 24V8M26 24V8M6 14h20', 'currentColor', 1.4) + `<rect x="12" y="17" width="12" height="11" rx="1" fill="${B}"/>`,
   textstyle: t(12, 22, 'A', 'currentColor', 18) + t(23, 26, 'a', B, 12),
   ltype: s('M4 8h24', 'currentColor', 2) + s('M4 16h6M14 16h6M24 16h4', 'currentColor', 2) + s('M4 24h10M17 24h2M22 24h6', B, 2),
