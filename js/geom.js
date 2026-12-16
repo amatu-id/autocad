@@ -229,6 +229,14 @@ export function bsplineSample(cp, kn, deg, w, n) {
 }
 
 // Evaluasi ekspresi aritmetika aman (untuk input angka): + - * / ^ ( ) sqrt sin cos tan pi
+// Ukuran "panjang x lebar": 1000 x 500 · 1000x500 · 1000×500 · 1000*500 · 1000 500 → [1000, 500]; selain itu null
+export function parseDims(s) {
+  s = String(s ?? '').trim();
+  const m = s.match(/^([^x×]+)[x×]([^x×]+)$/i) || (/[,@#<]/.test(s) ? null : s.match(/^([^*]+)\*([^*]+)$/)) || s.match(/^(\d+(?:[.,]\d+)?)\s+(\d+(?:[.,]\d+)?)$/);
+  if (!m) return null;
+  const d = [evalNum(m[1]), evalNum(m[2])];
+  return d.every(v => isFinite(v) && v > 0) ? d : null;
+}
 export function evalNum(s) {
   s = String(s).trim().replace(/,/g, '.');
   if (/^[-+]?\d*\.?\d+(e[-+]?\d+)?$/i.test(s)) return parseFloat(s);

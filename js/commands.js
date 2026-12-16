@@ -1,7 +1,7 @@
 // Perintah gaya AutoCAD: Draw, Modify, Annotate, Inquiry, Block, Utilities.
 import {
   TAU, D2R, R2D, add, sub, mul, dot, crs, len, dist, ang, polar, mid, unit, perp, lerp, an, sweepOf, onArc, eq, cp, M,
-  bulgeArc, arc3, circ3, interPrim, closestPrim, polyArea, rectOf, bbOk, ellParam, inPoly, segSeg,
+  bulgeArc, arc3, circ3, interPrim, closestPrim, polyArea, rectOf, bbOk, ellParam, inPoly, segSeg, parseDims,
 } from './geom.js';
 import {
   prims, gprims, bbox, xform, curve, piece, explode, plSegs, loopPts, curveLen, entArea, sampleCurve, insMatrix,
@@ -202,9 +202,15 @@ function rectPts(a, b, o = {}) {
 }
 def('RECTANG', async ed => {
   const o = { fillet: ed.recF || 0, chamfer: ed.recC || 0, w: ed.recW || 0, rot: 0 };
+  // sudut seberang dalam sumbu persegi panjang (memperhitungkan Rotation)
+  const local = (a, b) => o.rot ? { x: dot(sub(b, a), { x: Math.cos(o.rot), y: Math.sin(o.rot) }) + a.x, y: dot(sub(b, a), { x: -Math.sin(o.rot), y: Math.cos(o.rot) }) + a.y } : b;
+  // ukuran p x l: arah mengikuti sisi tempat kursor berada (default kanan-atas)
+  const corner = (a, [L, W], cur) => { const q = local(a, cur); return { x: a.x + (q.x < a.x ? -L : L), y: a.y + (q.y < a.y ? -W : W) }; };
+  const rect = (a, b) => ({ type: 'pline', pts: rectPts(a, b, o), closed: true, w: o.w });
+  const addDims = (a, d, cur) => { ed.recL = d[0]; ed.recWi = d[1]; ed.add(rect(a, corner(a, d, cur))); ed.msg(`Rectangle: ${fmt(ed, d[0])} x ${fmt(ed, d[1])} ${ed.doc.set.units}`); };
   let a;
   for (;;) {
-    a = await ed.getPoint('Specify first corner point or [Chamfer/Elevation/Fillet/Thickness/Width]:', { kws: ['Chamfer', 'Elevation', 'Fillet', 'Thickness', 'Width'] });
+    a = await ed.getPoint('Specify first corner point or [Chamfer/Elevation/Fillet/Thickness/Width]:', { dims: true, kws: ['Chamfer', 'Elevation', 'Fillet', 'Thickness', 'Width'] });
     if (a === 'Fillet') { o.fillet = ed.recF = await ed.getDist(`Specify fillet radius for rectangles <${fmt(ed, o.fillet)}>:`, { def: o.fillet }); o.chamfer = ed.recC = 0; continue; }
     if (a === 'Chamfer') { o.chamfer = ed.recC = await ed.getDist(`Specify first chamfer distance for rectangles <${fmt(ed, o.chamfer)}>:`, { def: o.chamfer }); await ed.getDist(`Specify second chamfer distance for rectangles <${fmt(ed, o.chamfer)}>:`, { def: o.chamfer }); o.fillet = ed.recF = 0; continue; }
     if (a === 'Width') { o.w = ed.recW = await ed.getDist(`Specify line width for rectangles <${fmt(ed, o.w)}>:`, { def: o.w }); continue; }
@@ -212,23 +218,36 @@ def('RECTANG', async ed => {
     if (a === null) return;
     break;
   }
+  if (a.dims) { // ukuran diketik lebih dulu: tinggal klik letaknya
+    const [L, W] = a.dims, to = p => ({ x: p.x + L, y: p.y + W });
+    const p = await ed.getPoint(`Specify lower-left corner point (${fmt(ed, L)} x ${fmt(ed, W)} ${ed.doc.set.units}):`, { preview: q => [rect(q, to(q))] });
+    if (p !== null) addDims(p, a.dims, to(p));
+    return;
+  }
   for (;;) {
-    const b = await ed.getPoint('Specify other corner point or [Area/Dimensions/Rotation]:', { base: a, kws: ['Area', 'Dimensions', 'Rotation'], preview: q => [{ type: 'pline', pts: rectPts(a, q, o), closed: true, w: o.w }] });
+    const b = await ed.getPoint('Specify other corner or p x l (1000 x 500) [Area/Dimensions/Rotation]:', {
+      base: a, dims: true, dimsOf: q => { const l = local(a, q); return [Math.abs(l.x - a.x), Math.abs(l.y - a.y)]; },
+      kws: ['Area', 'Dimensions', 'Rotation'], preview: q => { const d = parseDims(ed.ui?.cmdValue?.()); return [rect(a, d ? corner(a, d, q) : local(a, q))]; },
+    });
     if (b === 'Rotation') { o.rot = await ed.getAngle('Specify rotation angle or [Pick points] <0>:', { base: a, def: 0 }); continue; }
+    if (b?.dims) {
+      const cur = { ...ed.spt }, d = b.dims;
+      if (d.length < 2) { d[1] = await ed.getDist(`Specify width for rectangles <${fmt(ed, ed.recWi || d[0])}>:`, { def: ed.recWi || d[0] }); if (!(d[1] > 0)) { ed.msg('Lebar harus lebih dari 0.', 'err'); continue; } }
+      addDims(a, d, cur); return;
+    }
     if (b === 'Dimensions') {
       const L = await ed.getDist(`Specify length for rectangles <${fmt(ed, ed.recL || 10)}>:`, { def: ed.recL || 10 }); ed.recL = L;
       const W = await ed.getDist(`Specify width for rectangles <${fmt(ed, ed.recWi || 10)}>:`, { def: ed.recWi || 10 }); ed.recWi = W;
-      const q = await ed.getPoint('Specify other corner point:', { base: a, preview: q => [{ type: 'pline', pts: rectPts(a, { x: a.x + Math.sign(q.x - a.x || 1) * L, y: a.y + Math.sign(q.y - a.y || 1) * W }, o), closed: true, w: o.w }] });
-      ed.add({ type: 'pline', pts: rectPts(a, { x: a.x + Math.sign(q.x - a.x || 1) * L, y: a.y + Math.sign(q.y - a.y || 1) * W }, o), closed: true, w: o.w }); return;
+      const q = await ed.getPoint('Specify other corner point:', { base: a, preview: q => [rect(a, corner(a, [L, W], q))] });
+      addDims(a, [L, W], q || ed.spt); return;
     }
     if (b === 'Area') {
       const A = await ed.getNum('Enter area of rectangle in current units <100>:', { def: 100 });
       const L = await ed.getDist('Enter rectangle length <10>:', { def: 10 });
-      ed.add({ type: 'pline', pts: rectPts(a, { x: a.x + L, y: a.y + A / L }, o), closed: true, w: o.w }); return;
+      ed.add(rect(a, { x: a.x + L, y: a.y + A / L })); return;
     }
     if (b === null) return;
-    const q = o.rot ? { x: dot(sub(b, a), { x: Math.cos(o.rot), y: Math.sin(o.rot) }) + a.x, y: dot(sub(b, a), { x: -Math.sin(o.rot), y: Math.cos(o.rot) }) + a.y } : b;
-    ed.add({ type: 'pline', pts: rectPts(a, q, o), closed: true, w: o.w }); return;
+    ed.add(rect(a, local(a, b))); return;
   }
 }, { alias: ['REC', 'RECTANGLE'] });
 

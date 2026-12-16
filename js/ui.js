@@ -92,7 +92,7 @@ export class UI {
       sel([['dr', 'Drafting & Annotation'], ['basic', '2D Basics']], 'dr', () => toast('Workspace: Drafting & Annotation')));
     $('#appbtn').onclick = e => this.appMenu(e);
     const tr = $('#tright');
-    tr.append(h('span', { class: 'signin' }, 'Amatu'), h('button', { title: 'Buku Panduan (PDF)', html: icon('book'), onclick: () => this.app.exec('PANDUAN') }), h('button', { title: 'Help (F1)', html: icon('help'), onclick: () => D.help(this) }), h('button', { title: 'Light / Dark', html: icon('options'), onclick: () => this.toggleTheme() }));
+    tr.append(h('span', { class: 'signin' }, 'Amatu'), h('button', { title: 'Buku Panduan (PDF)', html: icon('book'), onclick: () => this.app.exec('PANDUAN') }), h('button', { title: 'Help (F1)', html: icon('help'), onclick: () => D.help(this) }), h('button', { title: 'Pengaturan', html: icon('options'), onclick: e => { const r = e.currentTarget.getBoundingClientRect(); menu([{ l: 'Units (Satuan & Desimal)…', i: 'units', fn: () => this.app.exec('UNITS') }, { l: 'Drafting Settings…', i: 'dsettings', fn: () => this.app.exec('DSETTINGS') }, { l: 'Options…', i: 'options', fn: () => this.app.exec('OPTIONS') }, '-', { l: 'Light / Dark', fn: () => this.toggleTheme() }], r.right - 230, r.bottom + 4); } }));
     const search = $('#search');
     search.addEventListener('keydown', e => { if (e.key === 'Enter') { const t = search.value.trim(); search.value = ''; search.blur(); if (t) { const n = this.ed.findCmd(t.split(/\s+/)[0]); if (n) this.app.exec(t); else D.help(this, t); } } e.stopPropagation(); });
   }
@@ -104,7 +104,7 @@ export class UI {
     const m = h('div', { class: 'menu appmenu' });
     const L = h('div', { class: 'am-l' }), R = h('div', { class: 'am-r' }, h('h5', {}, 'Recent Documents'));
     const it = (i, l, c) => L.append(h('div', { onclick: () => { closeMenu(); this.app.exec(c); } }, h('span', { html: icon(i) }), l));
-    it('new', 'New', 'NEW'); it('open', 'Open', 'OPEN'); it('save', 'Save', 'QSAVE'); it('saveas', 'Save As', 'SAVEAS'); it('export', 'Export', 'EXPORT'); it('gambar', 'Gambar Kerja PDF', 'AUTOSHEET'); it('map', 'Google Maps / Site Plan', 'GEOMAP'); it('autotrace', 'Auto Trace: Gambar → Garis', 'AUTOTRACE'); it('plot', 'Print', 'PLOT'); it('book', 'Buku Panduan (PDF)', 'PANDUAN'); it('purge', 'Drawing Utilities (Purge)', 'PURGE'); it('close', 'Close', 'CLOSE');
+    it('new', 'New', 'NEW'); it('open', 'Open', 'OPEN'); it('save', 'Save', 'QSAVE'); it('saveas', 'Save As', 'SAVEAS'); it('export', 'Export', 'EXPORT'); it('gambar', 'Gambar Kerja PDF', 'AUTOSHEET'); it('map', 'Google Maps / Site Plan', 'GEOMAP'); it('autotrace', 'Auto Trace: Gambar → Garis', 'AUTOTRACE'); it('plot', 'Print', 'PLOT'); it('book', 'Buku Panduan (PDF)', 'PANDUAN'); it('units', 'Units (Satuan & Desimal)', 'UNITS'); it('purge', 'Drawing Utilities (Purge)', 'PURGE'); it('close', 'Close', 'CLOSE');
     const rec = this.app.recentList();
     if (!rec.length) R.append(h('div', { class: 'hint' }, 'Belum ada.'));
     rec.slice(0, 12).forEach(x => R.append(h('div', { title: x.name, onclick: () => { closeMenu(); this.app.openRecent(x.key); } }, x.name)));
@@ -279,7 +279,7 @@ export class UI {
   buildStatus() {
     const S = this.el.status; S.innerHTML = '';
     const ed = this.ed;
-    this.coordEl = h('span', { class: 'coords', title: 'Coordinates' }, '0.0000, 0.0000, 0.0000');
+    this.coordEl = h('span', { class: 'coords', title: 'Coordinates' }, [0, 0, 0].map(x => this.ed.fmt(x)).join(', '));
     const tog = (k, i, t, key, dd) => {
       const b = h('button', { class: 'sb' + (ed.T[k] ? ' on' : ''), title: `${t} (${key})`, html: icon(i), onclick: () => { ed.T[k] = !ed.T[k]; this.msgToggle(t, ed.T[k]); this.refreshStatus(); ed.invalidate(); }, oncontextmenu: e => { e.preventDefault(); dd?.(e); } });
       b.dataset.k = k; return dd ? [b, h('button', { class: 'sb dd', onclick: e => dd(e) }, '▾')] : [b];
@@ -453,7 +453,10 @@ export class UI {
       html = `<div class="dp">${esc(msg)}${R.kws?.length ? ' <span style="color:#8fc3ff">[↓]</span>' : ''}</div>`;
       if (R.type === 'point' || R.type === 'dist' || R.type === 'angle') {
         const p = ed.spt, b = R.base;
-        if (b && R.type !== 'angle') { const d = dist(b, p), a = an(ang(b, p)) * R2D; html += `<div class="dfields"><span class="df on">${typed ? esc(typed) : ed.fmt(d)}</span><span class="df">${a.toFixed(0)}°</span></div>`; }
+        if (R.dimsOf && !/[,@#<]/.test(typed)) { // RECTANG: panjang × lebar, bukan jarak & sudut diagonal
+          const [L, W] = R.dimsOf(p), T = typed.split(/\s*[x×*]\s*|\s+/i), two = T.length > 1;
+          html += `<div class="dfields"><span class="df${two ? '' : ' on'}">${typed ? esc(T[0]) : ed.fmt(L)}</span><span class="dx">×</span><span class="df${two ? ' on' : ''}">${two ? esc(T[1]) || '&nbsp;' : ed.fmt(W)}</span><span class="dx">${this.doc.set.units}</span></div>`;
+        } else if (b && R.type !== 'angle') { const d = dist(b, p), a = an(ang(b, p)) * R2D; html += `<div class="dfields"><span class="df on">${typed ? esc(typed) : ed.fmt(d)}</span><span class="df">${a.toFixed(0)}°</span></div>`; }
         else if (R.type === 'point') html += `<div class="dfields"><span class="df on">${typed ? esc(typed) : ed.fmt(p.x)}</span><span class="df">${ed.fmt(p.y)}</span></div>`;
         else if (typed) html += `<div class="dfields"><span class="df on">${esc(typed)}</span></div>`;
       } else if (typed) html += `<div class="dfields"><span class="df on">${esc(typed)}</span></div>`;
@@ -498,6 +501,7 @@ export class UI {
       return;
     }
     if (k === 'Escape') { e.preventDefault(); this.el.input.value = ''; this.hideAc(); closeMenu(); ed.cancel(); this.dyn(ed); return; }
+    if (k === ' ' && ed.req?.dims && /^(\d+(\.\d+)?|.*[x×*,])$/i.test(this.el.input.value)) { this.focusCmd(); return; } // "1000 x 500": spasi di tengah ukuran bukan Enter
     if (k === 'Enter' || (k === ' ' && !(ed.req?.spaces))) {
       if (k === ' ' && ed.req?.type === 'str' && ed.req.spaces) return;
       e.preventDefault(); this.submitCmd(); return;
@@ -509,6 +513,7 @@ export class UI {
       if (this.inputHist.length) { e.preventDefault(); this.ihi = this.ihi < 0 ? this.inputHist.length - 1 : Math.max(0, Math.min(this.inputHist.length - 1, this.ihi + (k === 'ArrowUp' ? -1 : 1))); this.el.input.value = this.inputHist[this.ihi]; }
       return;
     }
+    if (k === 'Tab' && ed.req?.dims && /^\s*\d+([.,]\d+)?\s*$/.test(this.el.input.value)) { e.preventDefault(); this.focusCmd(); this.el.input.value = this.el.input.value.trim() + ' x '; this.dyn(ed); return; } // Tab: pindah dari panjang ke lebar
     if (k === 'Tab' && ed.req?.base && ed.T.dyn) { e.preventDefault(); const v = parseFloat(this.el.input.value); if (isFinite(v)) { ed.dynAng = null; } return; }
     if (k.length === 1 && tgt !== this.el.input && !e.altKey) { this.focusCmd(); }
   }
@@ -607,7 +612,7 @@ export class UI {
       sec('Plot style', [ro('Plot style', 'ByColor'), ro('Plot style table', 'monochrome.ctb')]);
       const v = ed.view, c = ed.s2w(v.w / 2, v.h / 2);
       sec('View', [ro('Center X', ed.fmt(c.x)), ro('Center Y', ed.fmt(c.y)), ro('Height', ed.fmt(v.h / v.scale)), ro('Width', ed.fmt(v.w / v.scale))]);
-      sec('Misc', [ro('Annotation scale', '1:1'), ro('UCS icon On', 'Yes'), ro('UCS Name', ''), ro('Units', doc.set.units), numRow('Text height', doc.set.textH, x => doc.set.textH = x), numRow('Dim scale', doc.dim.scale, x => { doc.dim.scale = x; doc.dimRev++; }, x => String(x))]);
+      sec('Misc', [ro('Annotation scale', '1:1'), ro('UCS icon On', 'Yes'), ro('UCS Name', ''), selRow('Units', D.UNIT_OPTS, doc.set.units, x => D.setUnits(this, 'units', x)), selRow('Precision', D.precOpts(8), doc.set.prec, x => D.setUnits(this, 'prec', +x)), numRow('Text height', doc.set.textH, x => doc.set.textH = x), numRow('Dim scale', doc.dim.scale, x => { doc.dim.scale = x; doc.dimRev++; }, x => String(x))]);
       return;
     }
     sec('General', [

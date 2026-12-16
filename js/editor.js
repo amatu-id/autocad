@@ -1,5 +1,5 @@
 // Editor: tampilan, input mouse/keyboard/gesture, OSNAP, polar/otrack, seleksi, grip, prompt perintah.
-import { TAU, D2R, R2D, add, sub, mul, dot, crs, len, dist, ang, polar, unit, perp, an, evalNum, rectOf, bbOk, inPoly, interPrim, closestPrim, onArc, M, eq } from './geom.js';
+import { TAU, D2R, R2D, add, sub, mul, dot, crs, len, dist, ang, polar, unit, perp, an, evalNum, parseDims, rectOf, bbOk, inPoly, interPrim, closestPrim, onArc, M, eq } from './geom.js';
 import { prims, gprims, snaps, grips, gripMove, hit, inWindow, inPolygon, onFence, bbox, xform, TYPE_NAMES } from './ent.js';
 import { drawEntities, drawEnt, drawGrid, drawLayout, vpView, viewToVp, styleOf } from './render.js';
 import { fitVp, layoutFrame, paperSize } from './doc.js';
@@ -441,6 +441,11 @@ export class Editor {
     if (!t) { this.finish(R.def !== undefined ? R.def : null); return; }
     switch (R.type) {
       case 'point': {
+        if (R.dims) { // RECTANG: "panjang x lebar"; satu angka saja (setelah titik pertama) = panjang, lebar ditanyakan berikutnya
+          const d = parseDims(t), v = R.base && /^[\d.,]+$/.test(t) && !/\d,\d/.test(t) ? evalNum(t) : NaN;
+          if (d || v > 0) { this.finish({ dims: d || [v] }); return; }
+          if (/[x×]/i.test(t)) { this.msg('Ukuran tidak valid. Contoh: 1000 x 500 (panjang x lebar).', 'err'); this.ui?.prompt(R); return; }
+        }
         let p = this.parsePoint(t, R.base);
         if (!p && R.base) { const d = evalNum(t); if (isFinite(d)) { const a = this.dynAng ?? (eq(this.spt, R.base) ? 0 : ang(R.base, this.spt)); p = polar(R.base, a, d); } }
         if (!p && !R.base) { const d = evalNum(t); if (isFinite(d) && R.numOk) { this.finish(d); return; } }

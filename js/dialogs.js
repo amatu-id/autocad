@@ -123,20 +123,38 @@ export function drafting(ui, tab = 'snap') {
   draw();
   win({ title: 'Drafting Settings', body, width: 560, buttons: [{ label: 'OK', pri: true, fn: w => { w.close(); ui.refreshStatus(); ed.invalidate(); } }, { label: 'Options…', fn: w => { w.close(); options(ui); } }] });
 }
+// Satuan & presisi: berlaku untuk gambar aktif (ikut tersimpan & bisa di-undo), dan bila dipilih jadi default gambar baru
+export const UNIT_OPTS = [['mm', 'Millimeters (mm)'], ['cm', 'Centimeters (cm)'], ['m', 'Meters (m)'], ['in', 'Inches (in)'], ['ft', 'Feet (ft)']];
+export const precOpts = n => Array.from({ length: n + 1 }, (_, i) => [i, i ? '0.' + '0'.repeat(i) : '0']);
+export function setUnits(ui, k, v, asDef = true) {
+  const doc = ui.doc, o = ui.ed.opt;
+  ui.app.mutate(() => { if (k === 'dimDec') { doc.dim.dec = v; doc.dimRev++; } else doc.set[k] = v; });
+  if (asDef) { o[k] = v; ui.app.saveOpts(); }
+  ui.refresh(); ui.ed.invalidate();
+}
+function unitsForm(ui) {
+  const box = h('div', { class: 'col' }); let asDef = true;
+  const cur = () => ({ units: ui.doc.set.units, prec: ui.doc.set.prec, angPrec: ui.doc.set.angPrec, dimDec: ui.doc.dim.dec });
+  const draw = () => {
+    const s = cur(), set = (k, f = x => x) => x => { setUnits(ui, k, f(x), asDef); draw(); };
+    box.innerHTML = '';
+    box.append(
+      h('fieldset', {}, h('legend', {}, 'Units (Satuan)'), h('div', { class: 'grid2' }, 'Satuan gambar:', sel(UNIT_OPTS, s.units, set('units')))),
+      h('fieldset', {}, h('legend', {}, 'Precision (Desimal)'), h('div', { class: 'grid2' }, 'Panjang / koordinat:', sel(precOpts(8), s.prec, set('prec', Number)), 'Sudut:', sel(precOpts(4), s.angPrec, set('angPrec', Number)), 'Teks dimensi:', sel(precOpts(4), s.dimDec, set('dimDec', Number)))),
+      chk('Jadikan default untuk gambar baru', asDef, v => { asDef = v; if (v) { Object.assign(ui.ed.opt, cur()); ui.app.saveOpts(); } }),
+      h('div', { class: 'note' }, 'Contoh: ', h('b', {}, `${ui.ed.fmt(1000)} x ${ui.ed.fmt(500)} ${s.units}`), ' — ketik REC, klik titik pertama, lalu 1000 x 500.'),
+      h('div', { class: 'hint' }, 'Mengganti satuan tidak mengubah angka ukuran objek yang sudah ada (1000 mm menjadi 1000 cm), sama seperti AutoCAD.'));
+  };
+  draw(); return box;
+}
 export function units(ui) {
-  const s = ui.doc.set;
-  const body = h('div', { class: 'col' },
-    h('fieldset', {}, h('legend', {}, 'Length'), h('div', { class: 'grid2' }, 'Type:', sel(['Decimal'], 'Decimal'), 'Precision:', sel([0, 1, 2, 3, 4, 5, 6, 7, 8].map(n => [n, n ? '0.' + '0'.repeat(n) : '0']), s.prec, x => s.prec = +x))),
-    h('fieldset', {}, h('legend', {}, 'Angle'), h('div', { class: 'grid2' }, 'Type:', sel(['Decimal Degrees'], 'Decimal Degrees'), 'Precision:', sel([0, 1, 2, 3, 4].map(n => [n, n ? '0.' + '0'.repeat(n) : '0']), s.angPrec, x => s.angPrec = +x), '', chk('Clockwise', false, () => toast('Arah sudut: counterclockwise (default AutoCAD).')))),
-    h('fieldset', {}, h('legend', {}, 'Insertion scale'), h('div', { class: 'grid2' }, 'Units to scale inserted content:', sel([['mm', 'Millimeters'], ['cm', 'Centimeters'], ['m', 'Meters'], ['in', 'Inches'], ['ft', 'Feet']], s.units, x => s.units = x))),
-    h('div', { class: 'hint' }, 'Sample Output: 1.5,2.0039,0 · 3<45,0'));
-  win({ title: 'Drawing Units', body, width: 380, buttons: [{ label: 'OK', pri: true, fn: w => { w.close(); ui.refresh(); ui.ed.invalidate(); } }] });
+  win({ title: 'Drawing Units', body: unitsForm(ui), width: 420, buttons: [{ label: 'OK', pri: true, fn: w => w.close() }] });
 }
 export function options(ui) {
   const ed = ui.ed, o = ed.opt;
   let tab = 'display';
   const body = h('div', {});
-  const tabs = { display: 'Display', drafting: 'Drafting', selection: 'Selection', user: 'User Preferences', save: 'Open and Save' };
+  const tabs = { display: 'Display', units: 'Units', drafting: 'Drafting', selection: 'Selection', user: 'User Preferences', save: 'Open and Save' };
   const draw = () => {
     body.innerHTML = '';
     body.append(h('div', { class: 'tabsx' }, ...Object.entries(tabs).map(([k, l]) => h('button', { class: k === tab ? 'on' : '', onclick: () => { tab = k; draw(); } }, l))));
@@ -145,6 +163,7 @@ export function options(ui) {
       'Model background:', h('input', { type: 'color', value: o.bg, onchange: e => { o.bg = e.target.value; $('#wrap').style.background = o.bg; ed.invalidate(); } }),
       'Crosshair size (%):', h('input', { type: 'range', min: 1, max: 100, value: o.cursor, oninput: e => { o.cursor = +e.target.value; ed.invalidate(); } }),
       '', h('div', { class: 'row' }, h('button', { class: 'btn sm', onclick: () => { o.bg = '#212830'; $('#wrap').style.background = o.bg; ed.invalidate(); } }, 'Default (#212830)'), h('button', { class: 'btn sm', onclick: () => { o.bg = '#000000'; $('#wrap').style.background = o.bg; ed.invalidate(); } }, 'Black'), h('button', { class: 'btn sm', onclick: () => { o.bg = '#ffffff'; ed.invalidate(); } }, 'White'))));
+    if (tab === 'units') body.append(unitsForm(ui));
     if (tab === 'drafting') body.append(h('div', { class: 'grid2' }, 'AutoSnap aperture size (px):', h('input', { type: 'range', min: 4, max: 30, value: o.aperture, oninput: e => o.aperture = +e.target.value }), 'Grip size (px):', h('input', { type: 'range', min: 3, max: 12, value: o.gripSize, oninput: e => { o.gripSize = +e.target.value; ed.invalidate(); } })));
     if (tab === 'selection') body.append(h('div', { class: 'grid2' }, 'Pickbox size (px):', h('input', { type: 'range', min: 2, max: 15, value: o.pickbox, oninput: e => { o.pickbox = +e.target.value; ed.invalidate(); } }), '', h('div', { class: 'hint' }, 'Klik kiri-ke-kanan = Window (biru), kanan-ke-kiri = Crossing (hijau). Tekan & seret = Lasso.')));
     if (tab === 'user') body.append(h('div', { class: 'grid2' },

@@ -54,6 +54,9 @@ class App {
   makeDoc(name) {
     const d = new Doc(name);
     d.key = 'doc-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    const o = this.ed.opt; // default satuan & presisi dari Units / Options
+    for (const k of ['units', 'prec', 'angPrec']) if (o[k] !== undefined) d.set[k] = o[k];
+    if (o.dimDec !== undefined) d.dim.dec = o.dimDec;
     this.initView(d);
     return d;
   }
@@ -72,7 +75,7 @@ class App {
   newDoc(opt = {}) {
     let n = 1; while (this.docs.some(d => d.name === 'Drawing' + n)) n++;
     const d = this.makeDoc(opt.name || 'Drawing' + n);
-    if (opt.sample) { buildSample(d); }
+    if (opt.sample) { d.set.units = 'mm'; d.dim.dec = 0; buildSample(d); } // contoh digambar dalam mm
     if (opt.layout) { d.layouts[0].paper = opt.layout; }
     this.addDoc(d);
     if (opt.sample) { setTimeout(() => this.ed.zoomExtents(), 30); }
@@ -397,7 +400,7 @@ class App {
     sp.append(h('div', { class: 'sp-grid' },
       h('div', {}, h('div', { class: 'sp-brand', html: `<svg viewBox="0 0 32 32"><rect width="32" height="32" rx="7" fill="#101c2e"/><path d="M7 25L16 6l9 19M11 18h10" fill="none" stroke="#F2C94C" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg><div><h1>Amatu CAD 2027</h1><p>Drafting & Annotation · CAD 2D di browser</p></div>` }),
         h('div', { class: 'sp-act' },
-          act('new', 'New Drawing', 'Template acadiso (mm) · Ctrl+N', () => this.newDoc()),
+          act('new', 'New Drawing', `Template acadiso (${this.ed.opt.units || 'mm'}) · Ctrl+N`, () => this.newDoc()),
           act('sheet', 'New — Gambar Kerja A3', 'Layout A3 + kop Indonesia siap plot', () => { const d = this.newDoc({ layout: 'A3' }); d.layouts[0].tb.title = 'JUDUL GAMBAR'; }),
           act('open', 'Open Files…', 'DXF (R12 – 2018/2027) atau .amcad · Ctrl+O', () => this.open()),
           act('door', 'Contoh Denah Rumah', 'Pelajari fitur dengan contoh', () => this.newDoc({ sample: true, name: 'Denah-Tipe-45' })),
