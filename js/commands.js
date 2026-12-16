@@ -8,7 +8,8 @@ import {
   TYPE_NAMES, textW, decodeText, dimValue, fmtNum, PATTERNS, colorName, lwName, hit,
 } from './ent.js';
 import { findBoundary } from './boundary.js';
-import { applyAutoStyle, autoDimension, dimLayer } from './autodim.js';
+import { dimText as dimLabel } from './ent.js';
+import { applyAutoStyle, autoDimension, dimLayer, ensureStyle } from './autodim.js';
 
 export const CMDS = {}, ALIAS = {};
 const def = (name, fn, o = {}) => { CMDS[name] = { fn, ...o }; (o.alias || []).forEach(a => ALIAS[a] = name); };
@@ -1088,7 +1089,7 @@ def('DIMLINEAR', async ed => {
     if (!q) return;
     d.dl = q; d.rot = rot ?? autoRot(p1, p2, q); break;
   }
-  ed.add(d); ed.msg(`Dimension text = ${fmtNum(dimValue(d), ed.doc.dim.dec, ed.doc.dim.sep)}`);
+  ed.add(d); ed.msg(`Dimension text = ${dimLabel(d, ed.doc.dim)}`);
 }, { alias: ['DLI', 'DIMLIN'] });
 def('DIMALIGNED', async ed => {
   const [p1, p2] = await dimOrigins(ed); const d = { type: 'dim', kind: 'ali', p1, p2, dl: p2 };
@@ -1097,7 +1098,7 @@ def('DIMALIGNED', async ed => {
     if (q === 'Text' || q === 'Mtext') { await dimText(ed, d); continue; } if (q === 'Angle') continue; if (!q) return;
     d.dl = q; break;
   }
-  ed.add(d); ed.msg(`Dimension text = ${fmtNum(dimValue(d), ed.doc.dim.dec, ed.doc.dim.sep)}`);
+  ed.add(d); ed.msg(`Dimension text = ${dimLabel(d, ed.doc.dim)}`);
 }, { alias: ['DAL', 'DIMALI'] });
 async function radialDim(ed, kind) {
   const r = await ed.getEnt('Select arc or circle:', { filter: e => e.type === 'circle' || e.type === 'arc' || (e.type === 'pline') });
@@ -1226,6 +1227,11 @@ def('MLEADER', async ed => {
   const t = await ed.ui.textEditor({ p, w: 0, h: (ed.doc.dim.txt || 2.5) * (ed.doc.dim.scale || 1), s: '' });
   ed.add({ type: 'leader', pts, s: t || '', h: (ed.doc.dim.txt || 2.5) * (ed.doc.dim.scale || 1) });
 }, { alias: ['MLD', 'LEADER', 'LE', 'QLEADER'] });
+// Dimensi manual: gaya disesuaikan dulu dengan ukuran gambar supaya teks, panah, dan offset langsung terbaca.
+for (const n of ['DIM', 'DIMLINEAR', 'DIMALIGNED', 'DIMANGULAR', 'DIMARC', 'DIMRADIUS', 'DIMDIAMETER', 'DIMORDINATE', 'DIMCONTINUE', 'DIMBASELINE', 'MLEADER']) {
+  const fn = CMDS[n].fn;
+  CMDS[n].fn = ed => { if (!(ed.layout && !ed.U.ms) && ensureStyle(ed.doc, ed.opt.dimDec)) ed.invalidate(); return fn(ed); };
+}
 def('CENTERMARK', async ed => {
   for (;;) {
     const r = await ed.getEnt('Select circle or arc to add centermark:', { filter: e => e.type === 'circle' || e.type === 'arc' }); if (!r) return;
@@ -1414,7 +1420,7 @@ def('MREDO', async ed => { if (ed.doc.redo()) { ed.clearSel(); ed.msg('Redo'); e
 def('LTSCALE', async ed => { const v = await ed.getNum(`Enter new linetype scale factor <${ed.doc.set.ltscale}>:`, { def: ed.doc.set.ltscale }); ed.doc.set.ltscale = v; ed.msg('Regenerating model.'); ed.invalidate(); }, { alias: ['LTS'] });
 def('PDMODE', async ed => { ed.doc.set.pdmode = await ed.getInt(`Enter new value for PDMODE <${ed.doc.set.pdmode}>:`, { def: ed.doc.set.pdmode }); ed.invalidate(); });
 def('PDSIZE', async ed => { ed.doc.set.pdsize = await ed.getNum(`Enter new value for PDSIZE <${ed.doc.set.pdsize}>:`, { def: ed.doc.set.pdsize }); ed.invalidate(); });
-def('DIMSCALE', async ed => { ed.doc.dim.scale = await ed.getNum(`Enter new value for DIMSCALE <${ed.doc.dim.scale}>:`, { def: ed.doc.dim.scale }); ed.doc.dimRev++; ed.invalidate(); });
+def('DIMSCALE', async ed => { const v = await ed.getNum(`Enter new value for DIMSCALE <${ed.doc.dim.scale}>:`, { def: ed.doc.dim.scale }); ed.doc.dim.scale = v; ed.doc.dim.own = { ...ed.doc.dim.own, scale: v }; ed.doc.dimRev++; ed.invalidate(); });
 def('TEXTSIZE', async ed => { ed.doc.set.textH = await ed.getNum(`Enter new value for TEXTSIZE <${ed.doc.set.textH}>:`, { def: ed.doc.set.textH }); });
 def('FILLETRAD', async ed => { ed.doc.set.filletR = await ed.getNum(`Enter new value for FILLETRAD <${ed.doc.set.filletR}>:`, { def: ed.doc.set.filletR }); });
 for (const [n, k, al] of [['ORTHO', 'ortho', []], ['GRID', 'grid', []], ['SNAP', 'snap', ['SN']], ['OSMODE', 'osnap', []], ['LWDISPLAY', 'lwt', []]]) {

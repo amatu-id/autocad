@@ -5,8 +5,8 @@ import { bbox, plSegs, prims, textW, fmtNum, DIMDEF } from './ent.js';
 import { UNIT_MM, layoutFrame, scaleLabel } from './doc.js';
 
 const NICE = [0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000, 2500, 5000, 10000, 20000, 25000, 50000];
-// Gaya gambar kerja: teks 2,5 mm di kertas, garis miring (tick), koma desimal, teks di atas garis ukuran.
-const ARCH = { txt: 2.5, asz: 2, exo: 1.5, exe: 1.5, gap: 0.5, dle: 1.25, arrow: 'tick', sep: ',', tfit: 1 };
+// Gaya gambar kerja: teks 2,5 mm di kertas, panah + garis stop, koma desimal, teks di atas garis ukuran.
+const ARCH = { txt: 2.5, asz: 2.5, exo: 1.5, exe: 1.5, gap: 0.6, dle: 0, arrow: 'stop', sep: ',', tfit: 1 };
 const ROW1 = 10, ROWGAP = 8, MARGIN = 32; // mm di kertas: jarak baris pertama, antarbaris, ruang dimensi tiap sisi
 
 // Layer yang bukan objek ukur (teks, perabot, arsiran, kop, …) dan layer garis as.
@@ -55,7 +55,7 @@ function pickScale(doc, bb, atLeast = 0) {
 }
 // Desimal sesedikit mungkin yang masih menuliskan ukuran gambar dengan benar.
 function pickDec(S, k, units, lfac) {
-  const kk = k * lfac, max = kk >= 10 ? 0 : kk >= 2 ? 1 : kk >= 0.2 ? 2 : 3, min = units === 'm' ? Math.min(2, max) : 0;
+  const kk = k * lfac, max = kk >= (units === 'cm' ? 60 : 10) ? 0 : kk >= 2 ? 1 : kk >= 0.2 ? 2 : 3, min = units === 'm' ? Math.min(2, max) : 0;
   const v = [];
   for (const e of S) {
     if (e.type === 'circle') v.push(e.r * 2 * lfac);
@@ -71,10 +71,18 @@ export function applyAutoStyle(doc, minDec = 0, atLeast = 0) {
   const S = solidsOf(doc.model, doc), bb = union(S, doc);
   if (!bbOk(bb) || Math.max(bb.x2 - bb.x1, bb.y2 - bb.y1) < 1e-9) return null;
   const P = pickScale(doc, bb, atLeast), lfac = doc.dim.lfac || 1;
-  Object.assign(doc.dim, { ...DIMDEF, ...doc.dim, ...ARCH, scale: P.k, dec: Math.max(minDec || 0, pickDec(S, P.k, doc.set.units, lfac)) });
+  const own = { ...doc.dim.own }; delete own.scale; // pilihan pengguna di Dimension Style Manager dipertahankan
+  Object.assign(doc.dim, { ...DIMDEF, ...doc.dim, ...ARCH, scale: P.k, dec: Math.max(minDec || 0, pickDec(S, P.k, doc.set.units, lfac)), zin: minDec || own.dec !== undefined ? null : doc.set.units === 'm' ? 2 : 0 }, own, { own });
   doc.dimRev++;
   syncViewport(doc, P);
   return { ...P, dec: doc.dim.dec, label: scaleLabel(1 / P.k, doc.set.units) };
+}
+// Dipanggil sebelum dimensi manual dibuat: teks, panah, dan offset selalu mengikuti ukuran & satuan gambar.
+// Skala yang diisi sendiri (DIMSCALE / dialog) atau dibawa berkas DXF tidak diubah.
+export function ensureStyle(doc, minDec = 0) {
+  const d = doc.dim;
+  if (d.own?.scale || (!d.tfit && !d.own && d.scale !== 1)) return null;
+  return applyAutoStyle(doc, minDec);
 }
 // Viewport layout yang masih otomatis mengikuti skala dimensi supaya teks tercetak tepat 2,5 mm.
 function syncViewport(doc, P) {
@@ -203,6 +211,14 @@ function dimView(X) {
     if (!A) continue;
     // dinding dalam yang tidak menyentuh sisi mana pun masuk ke baris as sisi pertama
     if (W.walls && !A.grid) for (const c of W[pair[0] === 'bottom' ? 'x' : 'y'].pairs) if (![...A.axes, ...B.axes].some(a => Math.abs(a.u - c.u) <= 2 * tol)) A.axes.push({ u: c.u, v: A.vmin });
+    // denah garis tunggal: sekat dalam yang cukup panjang diukur pada sisi yang paling dekat
+    if (!W.walls) {
+      const hor = pair[0] === 'bottom', lo = hor ? bb.y1 : bb.x1, hi = hor ? bb.y2 : bb.x2;
+      for (const s of W[hor ? 'x' : 'y'].spans) if (s.len >= Math.max(6 * k, (hi - lo) * 0.2) && ![...A.vis, ...B.vis].some(p => Math.abs(p.u - s.u) <= 2 * tol)) {
+        const G = s.a - lo <= hi - s.b ? A : B, v = G.edge(s.u);
+        if (v < Infinity) { G.vis.push({ u: s.u, v }); G.vis.sort((p, q) => p.u - q.u); }
+      }
+    }
     const ra = rows(A, W.walls, X, tol), rb = rows(B, W.walls, X, tol);
     // sisi seberang hanya diukur bila memuat titik yang belum ada di sisi pertama
     const within = (p, q) => p.flat().every(m => q.flat().some(n => Math.abs(m.u - n.u) <= 2 * tol));

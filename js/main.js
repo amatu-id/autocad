@@ -49,10 +49,27 @@ class App {
     this.ui.print('Amatu CAD 2027 — ketik perintah (mis. L, PL, C, REC, TR, O, DLI) atau F1 untuk bantuan.', 'ok');
     this.showStartPage(true);
     this.restore();
-    window.addEventListener('beforeunload', e => { this.persistSession(); if (this.docs.some(d => d.dirty && !d.saved)) { e.preventDefault(); e.returnValue = ''; } });
+    window.addEventListener('beforeunload', e => { this.persistSession(); if (!this.updating && this.docs.some(d => d.dirty && !d.saved)) { e.preventDefault(); e.returnValue = ''; } });
     window.addEventListener('resize', () => { this.ed.resize(); this.ui?.fitRibbon(); });
     document.addEventListener('visibilitychange', () => { if (document.hidden) this.persistSession(); });
-    this.bindDrop();
+    this.bindDrop(); this.watchVersion();
+  }
+  // Tab yang lama terbuka tetap memakai kode lama: tawarkan muat ulang begitu versi baru terbit.
+  watchVersion() {
+    const stamp = async () => { try { const r = await fetch('index.html', { method: 'HEAD', cache: 'no-store' }); return r.ok ? r.headers.get('last-modified') : null; } catch { return null; } };
+    let first = null, last = 0; stamp().then(s => first = s);
+    const check = async () => {
+      if (document.hidden || $('#newver') || Date.now() - last < 60000) return; last = Date.now();
+      const s = await stamp(); if (!s) return; if (!first) { first = s; return; } if (s === first || $('#newver')) return;
+      const b = h('button', { class: 'btn sm pri', onclick: async () => {
+        b.disabled = true; b.textContent = 'Memuat…'; this.persistSession();
+        const files = performance.getEntriesByType('resource').map(r => r.name).filter(u => u.startsWith(new URL('.', location.href).href) && /\.(js|css)$/.test(u));
+        await Promise.all([...files.map(u => fetch(u, { cache: 'reload' }).catch(() => { })), new Promise(r => setTimeout(r, 800))]);
+        this.updating = true; location.reload();
+      } }, 'Muat ulang');
+      document.body.append(h('div', { id: 'newver' }, 'Versi baru Amatu CAD tersedia. Gambar Anda tersimpan.', b));
+    };
+    setInterval(check, 300000); document.addEventListener('visibilitychange', check);
   }
   // ---------- dokumen ----------
   makeDoc(name) {

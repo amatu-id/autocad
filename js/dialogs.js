@@ -6,7 +6,7 @@ import { evalNum, bbEmpty, bbUnion, bbOk, D2R } from './geom.js';
 import { drawEntities } from './render.js';
 import { LIBRARY } from './library.js';
 import { patternSwatch } from './ui.js';
-import { applyAutoStyle } from './autodim.js';
+import { applyAutoStyle, ensureStyle } from './autodim.js';
 
 // ---------- Layer Properties Manager ----------
 export function layerManager(ui) {
@@ -129,7 +129,7 @@ export const UNIT_OPTS = [['mm', 'Millimeters (mm)'], ['cm', 'Centimeters (cm)']
 export const precOpts = n => Array.from({ length: n + 1 }, (_, i) => [i, i ? '0.' + '0'.repeat(i) : '0']);
 export function setUnits(ui, k, v, asDef = true) {
   const doc = ui.doc, o = ui.ed.opt;
-  ui.app.mutate(() => { if (k === 'dimDec') { doc.dim.dec = v; doc.dimRev++; } else doc.set[k] = v; });
+  ui.app.mutate(() => { if (k === 'dimDec') { doc.dim.dec = v; doc.dimRev++; } else doc.set[k] = v; if (k === 'units') ensureStyle(doc, o.dimDec); });
   if (asDef) { o[k] = v; ui.app.saveOpts(); }
   ui.refresh(); ui.ed.invalidate();
 }
@@ -178,17 +178,17 @@ export function options(ui) {
 }
 export function dimStyle(ui) {
   const d = ui.doc.dim, ed = ui.ed;
-  const set = (k, v) => { ui.app.mutate(() => { d[k] = v; ui.doc.dimRev++; }); ed.invalidate(); };
+  const set = (k, v) => { ui.app.mutate(() => { d[k] = v; d.own = { ...d.own, [k]: v }; ui.doc.dimRev++; }); ed.invalidate(); };
   const body = h('div', { class: 'col' },
-    h('div', { class: 'row' }, 'Current dimstyle:', h('b', {}, d.arrow === 'tick' ? 'Arsitektur' : 'ISO-25 (Standard)'), h('button', { class: 'btn sm', onclick: () => { ui.app.mutate(() => { Object.assign(ui.doc.dim, DIMDEF, { tfit: 0 }); ui.doc.dimRev++; }); ed.invalidate(); w.close(); dimStyle(ui); } }, 'Reset'),
+    h('div', { class: 'row' }, 'Current dimstyle:', h('b', {}, d.arrow === 'tick' || d.arrow === 'stop' ? 'Arsitektur' : 'ISO-25 (Standard)'), h('button', { class: 'btn sm', onclick: () => { ui.app.mutate(() => { const { scale, dec, ...iso } = DIMDEF; Object.assign(ui.doc.dim, DIMDEF, { tfit: 0, own: iso }); ui.doc.dimRev++; }); ed.invalidate(); w.close(); dimStyle(ui); } }, 'Reset'),
       h('button', { class: 'btn sm pri', onclick: () => { let r; ui.app.mutate(() => { r = applyAutoStyle(ui.doc, ed.opt.dimDec); }); if (!r) { toast('Gambar masih kosong.'); return; } ed.invalidate(); w.close(); dimStyle(ui); } }, 'Sesuaikan otomatis dengan gambar')),
     h('div', { class: 'row', style: { alignItems: 'flex-start', gap: '12px' } },
-      h('fieldset', {}, h('legend', {}, 'Lines & Arrows'), h('div', { class: 'grid2' }, 'Extend beyond dim lines:', num(d.exe, x => set('exe', x)), 'Offset from origin:', num(d.exo, x => set('exo', x)), 'Arrowheads:', sel([['closed', 'Closed filled'], ['tick', 'Architectural tick'], ['dot', 'Dot'], ['open', 'Open']], d.arrow, x => set('arrow', x)), 'Arrow size:', num(d.asz, x => set('asz', x)))),
+      h('fieldset', {}, h('legend', {}, 'Lines & Arrows'), h('div', { class: 'grid2' }, 'Extend beyond dim lines:', num(d.exe, x => set('exe', x)), 'Offset from origin:', num(d.exo, x => set('exo', x)), 'Arrowheads:', sel([['stop', 'Panah + garis stop'], ['closed', 'Closed filled'], ['tick', 'Architectural tick'], ['dot', 'Dot'], ['open', 'Open']], d.arrow, x => set('arrow', x)), 'Arrow size:', num(d.asz, x => set('asz', x)))),
       h('fieldset', {}, h('legend', {}, 'Text'), h('div', { class: 'grid2' }, 'Text height:', num(d.txt, x => set('txt', x)), 'Offset from dim line:', num(d.gap, x => set('gap', x))))),
     h('div', { class: 'row', style: { alignItems: 'flex-start', gap: '12px' } },
       h('fieldset', {}, h('legend', {}, 'Fit'), h('div', { class: 'grid2' }, 'Use overall scale of (DIMSCALE):', num(d.scale, x => set('scale', x)))),
       h('fieldset', {}, h('legend', {}, 'Primary Units'), h('div', { class: 'grid2' }, 'Precision:', sel([0, 1, 2, 3, 4].map(n => [n, n ? '0.' + '0'.repeat(n) : '0']), d.dec, x => set('dec', +x)), 'Decimal separator:', sel([[',', "',' (Comma)"], ['.', "'.' (Period)"]], d.sep, x => set('sep', x)), 'Scale factor:', num(d.lfac, x => set('lfac', x)), 'Suffix:', h('input', { value: d.suffix, onchange: e => set('suffix', e.target.value) }), 'Angular precision:', sel([0, 1, 2].map(n => [n, n ? '0.' + '0'.repeat(n) : '0']), d.angDec, x => set('angDec', +x))))),
-    h('div', { class: 'note' }, 'Untuk gambar 1:100 dalam mm, set DIMSCALE = 100 agar teks 2,5 mm di kertas.'));
+    h('div', { class: 'note' }, 'Skala dimensi mengikuti ukuran & satuan gambar secara otomatis. Isi DIMSCALE hanya bila ingin menguncinya; "Sesuaikan otomatis dengan gambar" mengembalikannya ke otomatis.'));
   const w = win({ title: 'Dimension Style Manager — Modify', body, width: 640, buttons: [{ label: 'OK', pri: true, fn: x => x.close() }] });
 }
 export function textStyle(ui) {

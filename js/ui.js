@@ -27,7 +27,7 @@ export const RIBBON = {
       col(sm('ERASE', '', 'erase'), sm('EXPLODE', '', 'explode'), sm('OFFSET', '', 'offset')),
       col(sm('BREAK', '', 'break'), sm('JOIN', '', 'join'), sm('BREAKATPOINT', '', 'breakpt')),
       col(sm('LENGTHEN', '', 'lengthen'), sm('ALIGN', '', 'align'), sm('DRAWORDER', '', 'draworder'))] },
-    { n: 'Annotation', items: [big('MTEXT', 'Text', 'mtext', [v('MTEXT', 'Multiline Text', 'mtext'), v('TEXT', 'Single Line', 'text')]), big('DIM', 'Dimension', 'dim', [v('DIM', 'Dimension (smart)', 'dim'), ...DIM_DD]),
+    { n: 'Annotation', items: [big('MTEXT', 'Text', 'mtext', [v('MTEXT', 'Multiline Text', 'mtext'), v('TEXT', 'Single Line', 'text')]), big('DIM', 'Dimension', 'dim', [v('OTODIM', 'Otomatis Dimstyle', 'otodim'), v('DIM', 'Dimension (smart)', 'dim'), ...DIM_DD, v('DIMSTYLESET', 'Pengaturan Dimstyle…', 'options')]),
       col(sm('MLEADER', 'Leader', 'leader'), sm('CENTERMARK', 'Center Mark', 'centermark'))] },
     { n: 'Dimstyle', keep: true, items: [big('DIMSTYLE', 'Dimstyle', 'dimstyle', DST_DD), big('OTODIM', 'Otomatis Dimstyle', 'otodim')] },
     { n: 'Layers', items: [big('LAYER', 'Layer Properties', 'layer'), col(W('layerdd'), W('layerbtns1'), W('layerbtns2'))] },
@@ -655,7 +655,7 @@ export class UI {
         const ds = { ...doc.dim, ...(e.ds || {}) };
         const setDs = (k, x) => list.forEach(d => { d.ds = { ...(d.ds || {}), [k]: x }; });
         sec('Text', [ro('Measurement', one ? fmtNum(dimValue(e) * (ds.lfac || 1), e.kind === 'ang' ? ds.angDec : ds.dec, ds.sep) : '*VARIES*'), txtRow('Text override', one ? e.txt : '', x => list.forEach(d => d.txt = x)), numRow('Text height', ds.txt, x => setDs('txt', x)), numRow('Text offset', ds.gap, x => setDs('gap', x))]);
-        sec('Lines & Arrows', [selRow('Arrow', [['closed', 'Closed filled'], ['tick', 'Architectural tick'], ['dot', 'Dot'], ['open', 'Open']], ds.arrow, x => setDs('arrow', x)), numRow('Arrow size', ds.asz, x => setDs('asz', x)), numRow('Ext line ext', ds.exe, x => setDs('exe', x)), numRow('Ext line offset', ds.exo, x => setDs('exo', x))]);
+        sec('Lines & Arrows', [selRow('Arrow', [['stop', 'Panah + garis stop'], ['closed', 'Closed filled'], ['tick', 'Architectural tick'], ['dot', 'Dot'], ['open', 'Open']], ds.arrow, x => setDs('arrow', x)), numRow('Arrow size', ds.asz, x => setDs('asz', x)), numRow('Ext line ext', ds.exe, x => setDs('exe', x)), numRow('Ext line offset', ds.exo, x => setDs('exo', x))]);
         sec('Primary Units', [selRow('Precision', [0, 1, 2, 3, 4].map(n => [n, n ? '0.' + '0'.repeat(n) : '0']), ds.dec, x => setDs('dec', +x)), selRow('Decimal separator', [[',', "',' (Comma)"], ['.', "'.' (Period)"]], ds.sep, x => setDs('sep', x)), numRow('Dim scale linear', ds.lfac, x => setDs('lfac', x), x => String(x)), numRow('Overall scale', ds.scale, x => setDs('scale', x), x => String(x))]);
         break;
       }

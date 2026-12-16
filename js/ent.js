@@ -137,7 +137,7 @@ export function dimText(e, ds) {
   const v = dimValue(e);
   let m;
   if (e.kind === 'ang') m = fmtNum(v, ds.angDec, ds.sep) + '°';
-  else m = fmtNum(v * (ds.lfac || 1), ds.dec, ds.sep) + (ds.suffix || '');
+  else { m = fmtNum(v * (ds.lfac || 1), ds.dec, ds.sep); for (let d = ds.dec; ds.zin != null && d > ds.zin && m.endsWith('0'); d--) m = m.slice(0, -1); m = m.replace(/[.,]$/, '') + (ds.suffix || ''); } // zin: desimal minimum; nol di belakangnya tidak ditulis (375,0 → 375; 8,750 → 8,75)
   if (e.kind === 'rad') m = 'R' + m;
   if (e.kind === 'dia') m = 'Ø' + m;
   if (e.kind === 'arc') m = '⌒' + m;
@@ -147,6 +147,10 @@ const readable = a => { a = an(a); return (a > Math.PI / 2 + 1e-6 && a <= 3 * Ma
 function arrow(out, tip, dir, ds) { // dir: arah badan panah dari ujung
   const s = ds.asz * ds.scale, u = unit(dir), n = perp(u);
   if (ds.arrow === 'tick') { const k = mul(unit(add(u, n)), s / 2); out.push({ t: 'L', a: sub(tip, k), b: add(tip, k), heavy: 1 }); return; }
+  if (ds.arrow === 'stop') { // garis stop tegak lurus tepat di ujung panah
+    const h = mul(n, ds.txt * ds.scale / 2), w = mul(u, ds.txt * ds.scale * 0.07);
+    out.push({ t: 'F', loops: [[add(sub(tip, h), w), add(add(tip, h), w), sub(add(tip, h), w), sub(sub(tip, h), w)]] });
+  }
   if (ds.arrow === 'dot') { out.push({ t: 'F', loops: [arcPts(tip, s / 4, 0, TAU)] }); return; }
   const b = add(tip, mul(u, s));
   if (ds.arrow === 'open') { out.push({ t: 'L', a: tip, b: add(b, mul(n, s / 6)) }, { t: 'L', a: tip, b: sub(b, mul(n, s / 6)) }); return; }
@@ -165,7 +169,10 @@ export function dimGeom(e, ds0) {
     const ext = (p, o, q) => { const sg = Math.sign(o) || 1; if (Math.abs(o) > exo) out.push({ t: 'L', a: add(p, mul(n, sg * exo)), b: add(q, mul(n, sg * exe)) }); };
     ext(e.p1, o1, q1); ext(e.p2, o2, q2);
     const dd = unit(sub(q2, q1)), dle = ds.arrow === 'tick' ? (ds.dle || ds.exe) * k : 0;
-    const L = dist(q1, q2), inside = L >= ds.asz * k * 2.2;
+    const L = dist(q1, q2);
+    // ruas sempit pada tarikan berantai: panah diperkecil supaya tetap di antara kedua garis stop
+    if (e.auto && L < ds.asz * k * 2.4) ds.asz = Math.max(L / k / 2.4, ds.asz * 0.2);
+    const inside = e.auto || L >= ds.asz * k * 2.2;
     if (L > 1e-9) {
       out.push({ t: 'L', a: sub(q1, mul(dd, dle)), b: add(q2, mul(dd, dle)) });
       arrow(out, q1, inside ? dd : mul(dd, -1), ds); arrow(out, q2, inside ? mul(dd, -1) : dd, ds);
