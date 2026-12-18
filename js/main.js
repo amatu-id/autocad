@@ -21,7 +21,7 @@ const idb = (() => {
   const open = () => p ||= new Promise((res, rej) => { const r = indexedDB.open('amatucad', 1); r.onupgradeneeded = () => r.result.createObjectStore('docs'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
   const tx = async (mode, fn) => { const db = await open(); return new Promise((res, rej) => { const t = db.transaction('docs', mode), s = t.objectStore('docs'); const r = fn(s); t.oncomplete = () => res(r?.result); t.onerror = () => rej(t.error); }); };
   return {
-    put: (k, v) => tx('readwrite', s => s.put(v, k)).catch(() => { }),
+    put: (k, v) => tx('readwrite', s => s.put(v, k)).then(() => true, e => { console.warn('simpan', e); return false; }),
     get: k => tx('readonly', s => s.get(k)).catch(() => null),
     del: k => tx('readwrite', s => s.delete(k)).catch(() => { }),
     // daftar dokumen saja; baris foto (img|…) dilewati agar dashboard cepat
@@ -160,8 +160,8 @@ class App {
   storeDoc(d) {
     const keys = d.imgKeys();
     d._imgSaved ||= new Set();
-    for (const k of keys) if (!d._imgSaved.has(k) && d.imgs[k]) { idb.put('img|' + k, { img: d.imgs[k], ts: 0 }); d._imgSaved.add(k); }
-    idb.put(d.key, { name: d.name, data: d.toFile({ noImgs: true }), ts: Date.now(), fmt: d.fileFmt || 'amcad', imgKeys: keys });
+    for (const k of keys) if (!d._imgSaved.has(k) && d.imgs[k]) { d._imgSaved.add(k); idb.put('img|' + k, { img: d.imgs[k], ts: 0 }).then(ok => { if (!ok) d._imgSaved.delete(k); }); }
+    idb.put(d.key, { name: d.name, data: d.toFile({ noImgs: true }), ts: Date.now(), fmt: d.fileFmt || 'amcad', imgKeys: keys }).then(ok => { if (!ok) { d._stored = false; clearTimeout(this._as); this._as = setTimeout(() => this.autosave(), 5000); } });
   }
   async loadImgs(d, keys) {
     let n = 0; d._imgSaved ||= new Set();
